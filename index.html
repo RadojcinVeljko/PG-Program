@@ -2241,7 +2241,11 @@
           document.getElementById('authGate').classList.add('hidden');
           if (!state.parcels.some(p => p.id === selectedParcelId)) selectedParcelId = state.parcels[0]?.id || null;
           renderAll();
-          if (me === ADMIN && !state.farms.length) { state.farms.push({ id: 'f-glavno', name: 'Glavno' }); saveState(); renderAll(); }
+          if (me === ADMIN && !state.farms.length && !askedFarm) {
+            askedFarm = true;
+            const n = (prompt('Upiši naziv gazdinstva (prikazuje se kao „PG naziv“):') || '').trim();
+            if (n) { state.farms.push({ id: 'f-' + Date.now().toString(36), name: n }); saveState(); renderAll(); }
+          }
         }
       }, e => gate('denied', e.code))));
       renderAccountCard();
@@ -2275,6 +2279,14 @@
       if (flt.value !== 'ALL') t += ' ' + farmName(flt.value); else if (farms.length === 1) t += ' ' + farms[0].name;
       document.querySelector('.topbar h1').textContent = t; document.title = t;
     }
+    let askedFarm = false;
+    ['addParcel', 'addMachine', 'addStockItem'].forEach(n => {
+      const orig = window[n];
+      window[n] = function (e) {
+        if (!state.farms.length) { e && e.preventDefault && e.preventDefault(); alert('Prvo dodaj gazdinstvo: Kopija → Nalog i članovi → Gazdinstva.'); return; }
+        return orig.call(this, e);
+      };
+    });
     let farmSig = '';
     function renderFarmsBox() {
       const box = document.getElementById('farmsBox'); if (!box) return;
@@ -2285,7 +2297,23 @@
         const inp = document.createElement('input'); inp.value = f.name; inp.style.flex = '1'; row.appendChild(inp);
         const b = document.createElement('button'); b.className = 'btn btn-sm'; b.textContent = 'Sačuvaj';
         b.onclick = () => { const n = inp.value.trim(); if (!n) return; f.name = n; saveState(); renderAll(); };
-        row.appendChild(b); box.appendChild(row);
+        row.appendChild(b);
+        const del = document.createElement('button'); del.className = 'btn btn-sm'; del.textContent = 'Obriši'; del.style.color = '#a3201a';
+        del.onclick = () => {
+          if (state.farms.length < 2) { alert('Mora da ostane bar jedno gazdinstvo.'); return; }
+          const np = state.parcels.filter(p => p.gazdinstvo === f.id), pid = new Set(np.map(p => p.id));
+          const nw = state.works.filter(w => pid.has(w.parcelId)).length;
+          const nm = state.machines.filter(m => m.gazdinstvo === f.id).length, ns = state.stock.filter(x => x.gazdinstvo === f.id).length;
+          if (!confirm('Obrisati gazdinstvo „' + f.name + '“?\n\nBriše se i: ' + np.length + ' njiva, ' + nw + ' zapisa u dnevniku, ' + nm + ' mašina, ' + ns + ' stavki lagera.')) return;
+          if (np.length + nm + ns > 0 && !confirm('Poslednje upozorenje: obrisani podaci se NE mogu vratiti. Nastaviti?')) return;
+          state.works = state.works.filter(w => !pid.has(w.parcelId));
+          state.parcels = state.parcels.filter(p => p.gazdinstvo !== f.id);
+          state.machines = state.machines.filter(m => m.gazdinstvo !== f.id);
+          state.stock = state.stock.filter(x => x.gazdinstvo !== f.id);
+          state.farms = state.farms.filter(x => x.id !== f.id);
+          saveState(); renderAll();
+        };
+        row.appendChild(del); box.appendChild(row);
       });
       const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:8px;margin-top:12px';
       const inp = document.createElement('input'); inp.placeholder = 'naziv novog gazdinstva'; inp.style.flex = '1'; row.appendChild(inp);
