@@ -788,7 +788,15 @@
                     <input type="text" inputmode="decimal" id="wYieldKg" placeholder="npr. 24000" />
                   </div>
                   <div class="form-group harvest-only" style="display: none;">
-                    <label>Prihod od prodaje / obračun (RSD)</label>
+                    <label>Otkupna cena (RSD po kg)</label>
+                    <input type="text" inputmode="decimal" id="wPrice" placeholder="npr. 22" />
+                  </div>
+                  <div class="form-group harvest-only" style="display: none;">
+                    <label>Premija (RSD po kg, opciono)</label>
+                    <input type="text" inputmode="decimal" id="wPremium" placeholder="npr. 2" />
+                  </div>
+                  <div class="form-group harvest-only" style="display: none;">
+                    <label>Prihod od prodaje / obračun (RSD): računa se iz prinosa, cene i premije</label>
                     <input type="text" inputmode="decimal" id="wIncome" placeholder="npr. 480000" />
                   </div>
 
@@ -1798,9 +1806,10 @@
 
       tbody.innerHTML = works.map(w => {
         const stItem = w.stockName ? { name: w.stockName, unit: w.stockUnit } : null;
-        const stockText = (stItem && Number(w.stockQty) > 0)
-          ? `Utrošak: ${fmtNum(w.stockQty, 2)} ${stItem.unit} (${stItem.name})`
-          : (Number(w.yieldKg) > 0 ? `Prinos: ${fmtNum(w.yieldKg)} kg` : '—');
+        const stockParts = [];
+        if (stItem && Number(w.stockQty) > 0) stockParts.push(`Utrošak: ${fmtNum(w.stockQty, 2)} ${stItem.unit} (${stItem.name})`);
+        if (Number(w.yieldKg) > 0) stockParts.push(`Prinos: ${fmtNum(w.yieldKg)} kg` + (Number(w.cenaKg) > 0 || Number(w.premijaKg) > 0 ? ' × ' + [Number(w.cenaKg) > 0 ? `${fmtNum(w.cenaKg, 2)} RSD/kg` : '', Number(w.premijaKg) > 0 ? `premija ${fmtNum(w.premijaKg, 2)} RSD/kg` : ''].filter(Boolean).join(' + ') : ''));
+        const stockText = stockParts.length ? stockParts.join(' • ') : '—';
 
         return `
           <tr>
@@ -1859,6 +1868,8 @@
         sezona,
         cost,
         yieldKg: harvest ? yieldKg : 0,
+        cenaKg: harvest ? parseDecimal(document.getElementById('wPrice').value) : 0,
+        premijaKg: harvest ? parseDecimal(document.getElementById('wPremium').value) : 0,
         income: harvest ? income : 0,
         note,
         by: state.activeUser
@@ -1868,6 +1879,8 @@
       saveState();
       document.getElementById('wSezona').value = '';
       document.getElementById('wKultura').value = '';
+      document.getElementById('wPrice').value = '';
+      document.getElementById('wPremium').value = '';
       document.getElementById('wStockQty').value = '';
       document.getElementById('wCost').value = '0';
       document.getElementById('wYieldKg').value = '';
@@ -2405,6 +2418,13 @@
       renderService(); renderAll();
     };
 
+    (() => {
+      const calc = () => {
+        const y = parseDecimal(document.getElementById('wYieldKg').value), p = parseDecimal(document.getElementById('wPrice').value) + parseDecimal(document.getElementById('wPremium').value);
+        if (y > 0 && p > 0) document.getElementById('wIncome').value = String(Math.round(y * p));
+      };
+      ['wYieldKg', 'wPrice', 'wPremium'].forEach(id => document.getElementById(id).addEventListener('input', calc));
+    })();
     document.getElementById('farmFilter').addEventListener('change', fillFarmSelects);
     const prevRender = window.renderAll;
     window.renderAll = function () {
