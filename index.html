@@ -1739,10 +1739,12 @@
               <div><span>Radni sati</span><strong>${m.hours || '—'}</strong></div>
             </div>
 
+            ${(m.service || []).length ? (() => { const l = [...m.service].sort((x, y) => (y.datum || '').localeCompare(x.datum || ''))[0]; return `<div class="parcel-meta" style="margin-bottom: 6px;">🔧 Poslednji rad: ${formatDateSR(l.datum)}, ${String(l.opis).replace(/[<>&]/g, '')}</div>`; })() : ''}
             ${m.note ? `<div class="parcel-meta" style="margin-bottom: 6px;">📝 ${m.note}</div>` : ''}
 
             <div class="parcel-actions">
               ${m.expiryDate ? `<button class="btn btn-sm btn-primary" onclick="renewMachineRegistration('${m.id}')">🔄 Produži +1 god.</button>` : ''}
+              <button class="btn btn-sm" onclick="openService('${m.id}')">📒 Radovi (${(m.service || []).length})</button>
               <button class="btn btn-sm btn-danger" onclick="deleteMachine('${m.id}')">Obriši</button>
             </div>
           </div>
@@ -2350,10 +2352,64 @@
       row.appendChild(b); box.appendChild(row);
       if (reloadMembers) reloadMembers();
     }
+    // ---- evidencija radova na mašini ----
+    let svcId = null;
+    (function () {
+      const sh = document.createElement('div'); sh.className = 'card sheet'; sh.id = 'serviceSheet';
+      sh.innerHTML = '<div class="card-header"><div class="card-title" id="svcTitle">📒 Radovi na mašini</div><button class="btn btn-sm" type="button" onclick="closeSheets()">Zatvori</button></div>' +
+        '<div class="parcel-meta" id="svcInfo" style="margin-bottom:10px"></div>' +
+        '<form id="svcForm" onsubmit="addService(event)">' +
+        '<div class="form-group"><label>Datum</label><input type="date" id="sDatum" required></div>' +
+        '<div class="form-group"><label>Šta je urađeno (npr. zamena ulja i filtera, popravka)</label><input id="sOpis" required></div>' +
+        '<div class="form-group"><label>Radni sati (opciono)</label><input id="sSati" placeholder="npr. 4.250"></div>' +
+        '<div class="form-group"><label>Trošak, RSD (opciono)</label><input id="sTrosak" placeholder="npr. 18.500"></div>' +
+        '<div class="form-group"><label>Napomena (servis, delovi, ko je radio)</label><input id="sNote"></div>' +
+        '<button class="btn btn-primary" type="submit" style="margin-top:8px">Dodaj zapis</button></form>' +
+        '<div id="svcList" style="margin-top:16px"></div>';
+      document.body.appendChild(sh);
+    })();
+    const hrs = v => parseFloat(String(v || '').replace(/\./g, '').replace(',', '.')) || 0;
+    function renderService() {
+      const m = state.machines.find(x => x.id === svcId); if (!m) return;
+      document.getElementById('svcTitle').textContent = '📒 ' + m.name + ': evidencija radova';
+      const log = (m.service || []).slice().sort((a, b) => (b.datum || '').localeCompare(a.datum || '') || String(b.id).localeCompare(String(a.id)));
+      const total = log.reduce((t, e) => t + Number(e.trosak || 0), 0);
+      document.getElementById('svcInfo').textContent = 'Radni sati: ' + (m.hours || '—') + ' • Zapisa: ' + log.length + ' • Ukupno troškova: ' + fmtNum(total, 0) + ' RSD';
+      const box = document.getElementById('svcList'); box.innerHTML = '';
+      if (!log.length) { box.textContent = 'Još nema upisanih radova.'; return; }
+      log.forEach(e => {
+        const row = document.createElement('div'); row.style.cssText = 'border-top:1px solid #d5ddcc;padding:8px 0;display:flex;justify-content:space-between;gap:8px';
+        const t = document.createElement('div');
+        const line = [formatDateSR(e.datum), e.sati ? fmtNum(e.sati, 0) + ' r/h' : '', e.trosak ? fmtNum(e.trosak, 0) + ' RSD' : '', e.by || ''].filter(Boolean).join(' • ');
+        const b = document.createElement('strong'); b.textContent = e.opis; t.appendChild(b);
+        const d = document.createElement('div'); d.className = 'parcel-meta'; d.textContent = line + (e.napomena ? ' • ' + e.napomena : ''); t.appendChild(d);
+        const del = document.createElement('button'); del.className = 'btn btn-sm btn-danger'; del.textContent = 'Obriši';
+        del.onclick = () => { if (!confirm('Obrisati ovaj zapis?')) return; m.service = (m.service || []).filter(x => x.id !== e.id); saveState(); renderService(); renderAll(); };
+        row.appendChild(t); row.appendChild(del); box.appendChild(row);
+      });
+    }
+    window.openService = id => {
+      svcId = id; document.getElementById('svcForm').reset();
+      document.getElementById('sDatum').value = new Date().toISOString().slice(0, 10);
+      renderService(); openSheet('serviceSheet');
+    };
+    window.addService = e => {
+      e.preventDefault();
+      const m = state.machines.find(x => x.id === svcId); if (!m) return;
+      const opis = document.getElementById('sOpis').value.trim(); if (!opis) return;
+      const sati = parseDecimal(document.getElementById('sSati').value), trosak = parseDecimal(document.getElementById('sTrosak').value);
+      m.service = [{ id: 'sv-' + Date.now(), datum: document.getElementById('sDatum').value, opis, sati, trosak, napomena: document.getElementById('sNote').value.trim(), by: state.activeUser }, ...(m.service || [])];
+      if (sati > hrs(m.hours)) m.hours = fmtNum(sati, 0) + ' r/h';
+      saveState();
+      ['sOpis', 'sSati', 'sTrosak', 'sNote'].forEach(i => { document.getElementById(i).value = ''; });
+      renderService(); renderAll();
+    };
+
     document.getElementById('farmFilter').addEventListener('change', fillFarmSelects);
     const prevRender = window.renderAll;
     window.renderAll = function () {
       migrate(); fillFarmSelects(); prevRender(); fillFarmSelects(); renderFarmsBox();
+      if (document.getElementById('serviceSheet').classList.contains('open')) renderService();
       if (window.__mig && live) { window.__mig = false; saveState(); }
     };
 
