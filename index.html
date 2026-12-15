@@ -1243,10 +1243,14 @@
     function farmName(id) { const f = (state.farms || []).find(x => x.id === id); return f ? f.name : (id || '—'); }
     function migrateFarms() {
       if (!state.farms) state.farms = [];
+      if (!window.__isAdmin) return;
       const ids = new Set(state.farms.map(f => f.id));
       const toFarm = name => { let f = state.farms.find(x => x.name === name); if (!f) { f = { id: farmId(name), name }; state.farms.push(f); } ids.add(f.id); window.__mig = true; return f.id; };
-      ['parcels', 'machines', 'stock'].forEach(c => state[c].forEach(o => { if (o.gazdinstvo && !ids.has(o.gazdinstvo)) o.gazdinstvo = toFarm(o.gazdinstvo); }));
-      state.works.forEach(w => { if (w.stockFarm && !ids.has(w.stockFarm)) w.stockFarm = toFarm(w.stockFarm); });
+      ['parcels', 'machines', 'stock'].forEach(c => state[c].forEach(o => { if (o.gazdinstvo && !ids.has(o.gazdinstvo) && !/^f-[A-Za-z0-9]+$/.test(o.gazdinstvo)) o.gazdinstvo = toFarm(o.gazdinstvo); }));
+      state.works.forEach(w => {
+        if (!w.gazdinstvo) { const pp = state.parcels.find(p => p.id === w.parcelId); if (pp && pp.gazdinstvo) { w.gazdinstvo = pp.gazdinstvo; window.__mig = true; } }
+        if (w.stockFarm && !ids.has(w.stockFarm) && !/^f-[A-Za-z0-9]+$/.test(w.stockFarm)) w.stockFarm = toFarm(w.stockFarm);
+      });
     }
     function migrate() {
       migrateFarms();
@@ -1843,6 +1847,7 @@
       state.works.unshift({
         id: 'w-' + Date.now(),
         parcelId: selectedParcelId,
+        gazdinstvo: (state.parcels.find(p => p.id === selectedParcelId) || {}).gazdinstvo,
         datum,
         tip,
         kultura,
@@ -2172,7 +2177,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
     import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
-    import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, writeBatch, getDoc, getDocs, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+    import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, query, where, onSnapshot, writeBatch, getDoc, getDocs, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
     const ADMIN = 'radojcin.veljko@gmail.com';
     const app = initializeApp({
@@ -2201,6 +2206,7 @@
       if (view === 'login') box.innerHTML = `<h2>🌾 Knjiga Polja</h2><div>Prijavi se da vidiš podatke gazdinstva.</div><input id="aEmail" type="email" placeholder="E-adresa" autocomplete="username"><input id="aPass" type="password" placeholder="Lozinka" autocomplete="current-password"><div class="auth-msg" id="authMsg"></div><button class="main" onclick="authIn()">Prijavi se</button><button onclick="authNew()">Napravi nalog (samo ako te je upravnik dozvolio)</button><button onclick="authReset()">Zaboravljena lozinka</button>`;
       else if (view === 'verify') box.innerHTML = `<h2>Potvrdi e-adresu</h2><div>Poslali smo poruku na <b>${me}</b>. Otvori je, klikni na link, pa se vrati ovde. Proveri i neželjenu poštu (Spam).</div><div class="auth-msg" id="authMsg"></div><button class="main" onclick="authVerified()">Već sam potvrdio</button><button onclick="authResend()">Pošalji poruku ponovo</button>${out}`;
       else if (view === 'denied') box.innerHTML = `<h2>Nemaš pristup</h2><div>Nalog <b>${me}</b> nije na spisku dozvoljenih. Zamoli upravnika da te doda, pa se prijavi ponovo.</div><div class="auth-msg">${extra || ''}</div>${out}`;
+      else if (view === 'nofarm') box.innerHTML = `<h2>Nema dodeljenih gazdinstava</h2><div>Nalog <b>${me}</b> je na spisku, ali ti upravnik još nije dodelio nijedno gazdinstvo. Javi mu, pa se ponovo prijavi.</div>${out}`;
       else box.innerHTML = '<div>Učitavanje…</div>';
       const em = document.getElementById('aEmail'), pw = document.getElementById('aPass');
       if (em && pw) {
@@ -2222,32 +2228,54 @@
       gate('load');
       try { await u.reload(); } catch {}
       if (!auth.currentUser.emailVerified) { gate('verify'); return; }
+      let myFarms = [];
       if (me !== ADMIN) {
-        try { if (!(await getDoc(doc(db, 'members', me))).exists()) { gate('denied'); return; } } catch (e) { gate('denied', e.code); return; }
+        try {
+          const d = await getDoc(doc(db, 'members', me));
+          if (!d.exists()) { gate('denied'); return; }
+          myFarms = d.data().farms || [];
+        } catch (e) { gate('denied', e.code); return; }
+        if (!myFarms.length) { gate('nofarm'); return; }
       }
-      start();
+      start(myFarms);
     });
 
     // ---- sinhronizacija sa bazom ----
-    function start() {
+    function start(myFarms) {
+      const admin = me === ADMIN; window.__isAdmin = admin;
       state.farms = []; state.parcels = []; state.works = []; state.stock = []; state.machines = []; window.__mig = false;
-      COLS.forEach(c => unsubs.push(onSnapshot(collection(db, c), snap => {
-        const arr = [], m = new Map();
-        snap.forEach(d => { const o = d.data(); arr.push(o); m.set(d.id, sj(o)); });
-        if (c === 'works') arr.sort((a, b) => (b.datum || '').localeCompare(a.datum || '') || String(b.id).localeCompare(String(a.id)));
-        state[c] = arr; synced[c] = m; ready[c] = true;
-        if (COLS.every(k => ready[k])) {
-          live = true;
-          document.getElementById('authGate').classList.add('hidden');
-          if (!state.parcels.some(p => p.id === selectedParcelId)) selectedParcelId = state.parcels[0]?.id || null;
-          renderAll();
-          if (me === ADMIN && !state.farms.length && !askedFarm) {
-            askedFarm = true;
-            const n = (prompt('Upiši naziv gazdinstva (prikazuje se kao „PG naziv“):') || '').trim();
-            if (n) { state.farms.push({ id: 'f-' + Date.now().toString(36), name: n }); saveState(); renderAll(); }
-          }
+      const data = {}, need = [];
+      const finish = only => {
+        (only ? [only] : COLS).forEach(c => {
+          const arr = [], m = new Map();
+          Object.values(data[c] || {}).forEach(b => b.forEach(o => { arr.push(o); m.set(String(o.id), sj(o)); }));
+          if (c === 'works') arr.sort((a, b) => (b.datum || '').localeCompare(a.datum || '') || String(b.id).localeCompare(String(a.id)));
+          state[c] = arr; synced[c] = m;
+        });
+        if (!need.every(k => data[k.c] && data[k.c][k.key])) return;
+        live = true;
+        document.getElementById('authGate').classList.add('hidden');
+        if (!state.parcels.some(p => p.id === selectedParcelId)) selectedParcelId = state.parcels[0]?.id || null;
+        renderAll();
+        if (admin && !state.farms.length && !askedFarm) {
+          askedFarm = true;
+          const n = (prompt('Upiši naziv gazdinstva (prikazuje se kao „PG naziv“):') || '').trim();
+          if (n) { state.farms.push({ id: 'f-' + Date.now().toString(36), name: n }); saveState(); renderAll(); }
         }
-      }, e => gate('denied', e.code))));
+      };
+      const sub = (c, key, ref, isDoc) => {
+        need.push({ c, key });
+        unsubs.push(onSnapshot(ref, snap => {
+          data[c] = data[c] || {};
+          if (isDoc) data[c][key] = snap.exists() ? [snap.data()] : [];
+          else { const a = []; snap.forEach(d => a.push(d.data())); data[c][key] = a; }
+          finish(c);
+        }, e => gate('denied', e.code)));
+      };
+      if (admin) COLS.forEach(c => sub(c, 'ALL', collection(db, c)));
+      else myFarms.forEach(fid => COLS.forEach(c => c === 'farms'
+        ? sub(c, fid, doc(db, 'farms', fid), true)
+        : sub(c, fid, query(collection(db, c), where('gazdinstvo', '==', fid)))));
       renderAccountCard();
     }
     async function push() {
@@ -2279,7 +2307,7 @@
       if (flt.value !== 'ALL') t += ' ' + farmName(flt.value); else if (farms.length === 1) t += ' ' + farms[0].name;
       document.querySelector('.topbar h1').textContent = t; document.title = t;
     }
-    let askedFarm = false;
+    let askedFarm = false, reloadMembers = null;
     ['addParcel', 'addMachine', 'addStockItem'].forEach(n => {
       const orig = window[n];
       window[n] = function (e) {
@@ -2320,6 +2348,7 @@
       const b = document.createElement('button'); b.className = 'btn btn-sm btn-primary'; b.textContent = 'Dodaj';
       b.onclick = () => { const n = inp.value.trim(); if (!n) return; state.farms.push({ id: 'f-' + Date.now().toString(36), name: n }); saveState(); renderAll(); };
       row.appendChild(b); box.appendChild(row);
+      if (reloadMembers) reloadMembers();
     }
     document.getElementById('farmFilter').addEventListener('change', fillFarmSelects);
     const prevRender = window.renderAll;
@@ -2357,17 +2386,34 @@
         list.innerHTML = '';
         const snap = await getDocs(collection(db, 'members'));
         snap.forEach(d => {
-          const row = document.createElement('div'); row.style.cssText = 'display:flex;justify-content:space-between;gap:8px;margin-top:8px';
+          const mf = (d.data && d.data().farms) || [];
+          const wrap = document.createElement('div'); wrap.style.cssText = 'margin-top:12px;padding-top:8px;border-top:1px solid #d5ddcc';
+          const row = document.createElement('div'); row.style.cssText = 'display:flex;justify-content:space-between;gap:8px';
           const sp = document.createElement('span'); sp.textContent = d.id; row.appendChild(sp);
           const rm = document.createElement('button'); rm.className = 'btn btn-sm'; rm.textContent = 'Ukloni';
           rm.onclick = async () => { if (confirm('Ukloniti pristup za ' + d.id + '?')) { await deleteDoc(doc(db, 'members', d.id)); load(); } };
-          row.appendChild(rm); list.appendChild(row);
+          row.appendChild(rm); wrap.appendChild(row);
+          const fl = document.createElement('div'); fl.style.cssText = 'display:flex;flex-wrap:wrap;gap:12px;margin-top:6px';
+          state.farms.forEach(f => {
+            const lb = document.createElement('label'); lb.style.cssText = 'display:flex;gap:6px;align-items:center';
+            const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = mf.includes(f.id); cb.dataset.id = f.id;
+            cb.onchange = async () => {
+              const ids = [...fl.querySelectorAll('input')].filter(x => x.checked).map(x => x.dataset.id);
+              try { await setDoc(doc(db, 'members', d.id), { farms: ids }, { merge: true }); } catch (e) { alert('Nije sačuvano: ' + (e.code || e.message)); cb.checked = !cb.checked; }
+            };
+            lb.appendChild(cb); lb.appendChild(document.createTextNode(f.name)); fl.appendChild(lb);
+          });
+          wrap.appendChild(fl);
+          if (!mf.length) { const n = document.createElement('div'); n.style.cssText = 'color:#a3201a;font-size:13px;margin-top:4px'; n.textContent = 'Nema dodeljenih gazdinstava: ne vidi ništa.'; wrap.appendChild(n); }
+          list.appendChild(wrap);
         });
       };
+      reloadMembers = load;
       add.onclick = async () => {
         const e = inp.value.trim().toLowerCase();
         if (!/^\S+@\S+\.\S+$/.test(e)) { alert('Upiši ispravnu e-adresu.'); return; }
-        await setDoc(doc(db, 'members', e), { email: e, addedBy: me }); inp.value = ''; load();
+        if ((await getDoc(doc(db, 'members', e))).exists()) { alert('Ta e-adresa je već na spisku.'); return; }
+        await setDoc(doc(db, 'members', e), { email: e, addedBy: me, farms: [] }); inp.value = ''; load();
       };
       load();
     }
