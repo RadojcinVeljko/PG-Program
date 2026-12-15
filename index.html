@@ -1260,8 +1260,10 @@
 
     let season = null;
     function fillSeasons() {
-      const years = [...new Set(state.works.map(w => Number(w.sezona)))].sort((a, b) => b - a);
-      if (season === null || (season !== 'ALL' && !years.includes(Number(season)))) season = years.length ? String(years[0]) : 'ALL';
+      const wy = [...new Set(state.works.map(w => Number(w.sezona)))].sort((a, b) => b - a);
+      const cy = new Date().getFullYear();
+      const years = [...new Set([...wy, cy, cy + 1])].sort((a, b) => b - a);
+      if (season === null || (season !== 'ALL' && !years.includes(Number(season)))) season = wy.length ? String(wy[0]) : 'ALL';
       const el = document.getElementById('seasonFilter');
       el.innerHTML = '<option value="ALL">Sve sezone</option>' + years.map(y => `<option value="${y}">Sezona ${y}</option>`).join('');
       el.value = season;
