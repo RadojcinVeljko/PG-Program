@@ -2382,9 +2382,12 @@
       const inp = document.createElement('input'); inp.type = 'email'; inp.placeholder = 'e-adresa ukućana'; inp.id = 'memberEmail'; card.appendChild(inp);
       const add = document.createElement('button'); add.className = 'btn btn-sm btn-primary'; add.textContent = 'Dozvoli'; card.appendChild(add);
       const list = document.createElement('div'); card.appendChild(list);
+      let loadSeq = 0;
       const load = async () => {
-        list.innerHTML = '';
+        const my = ++loadSeq;
         const snap = await getDocs(collection(db, 'members'));
+        if (my !== loadSeq) return;
+        list.innerHTML = '';
         snap.forEach(d => {
           const mf = (d.data && d.data().farms) || [];
           const wrap = document.createElement('div'); wrap.style.cssText = 'margin-top:12px;padding-top:8px;border-top:1px solid #d5ddcc';
