@@ -1,0 +1,2283 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Knjiga Polja — Porodični WaWi (Novo Miloševo)</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root {
+      --bg: #f3f5f1;
+      --surface: #ffffff;
+      --surface-2: #eef2ea;
+      --text: #1c2419;
+      --muted: #5a6655;
+      --primary: #2d6a4f;
+      --primary-dark: #1b4332;
+      --primary-light: #d8f3dc;
+      --accent: #b07d2b;
+      --danger: #b42318;
+      --danger-bg: #fef3f2;
+      --success: #15803d;
+      --success-bg: #dcfce7;
+      --border: #d7dfd0;
+      --radius: 14px;
+      --shadow: 0 2px 10px rgba(24, 39, 20, 0.06);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      padding-bottom: 84px;
+    }
+
+    /* Top Header */
+    header.topbar {
+      background: var(--primary-dark);
+      color: #fff;
+      padding: 14px 18px;
+      position: sticky;
+      top: 0;
+      z-index: 900;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.12);
+    }
+
+    .topbar-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: var(--primary);
+      border: 1px solid rgba(255,255,255,0.22);
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+      flex-shrink: 0;
+    }
+
+    .brand h1 {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.2px;
+    }
+
+    .brand p {
+      font-size: 12px;
+      color: #cce3d6;
+    }
+
+    .header-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .header-controls select,
+    .header-controls input {
+      background: rgba(255,255,255,0.12);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.25);
+      border-radius: 9px;
+      padding: 7px 10px;
+      font-size: 13px;
+      outline: none;
+    }
+
+    .header-controls select option {
+      color: var(--text);
+      background: #fff;
+    }
+
+    .header-controls input::placeholder {
+      color: rgba(255,255,255,0.7);
+    }
+
+    /* Desktop Tabs */
+    nav.desktop-nav {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 66px;
+      z-index: 850;
+    }
+
+    .nav-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+      display: flex;
+      gap: 4px;
+      padding: 0 18px;
+      overflow-x: auto;
+    }
+
+    .nav-btn {
+      background: none;
+      border: none;
+      border-bottom: 3px solid transparent;
+      padding: 12px 16px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      transition: all 0.15s ease;
+    }
+
+    .nav-btn:hover { color: var(--text); }
+    .nav-btn.active {
+      color: var(--primary-dark);
+      border-bottom-color: var(--primary);
+    }
+
+    /* Mobile Bottom Nav */
+    nav.mobile-nav {
+      display: none;
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      z-index: 950;
+      padding: 6px 4px env(safe-area-inset-bottom);
+      box-shadow: 0 -2px 12px rgba(0,0,0,0.08);
+    }
+
+    .mobile-nav-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 2px;
+    }
+
+    .mob-btn {
+      background: none;
+      border: none;
+      padding: 6px 2px;
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .mob-btn span.ico { font-size: 17px; line-height: 1.1; }
+    .mob-btn.active {
+      color: var(--primary-dark);
+      background: var(--primary-light);
+    }
+
+    @media (max-width: 768px) {
+      nav.desktop-nav { display: none; }
+      nav.mobile-nav { display: block; }
+      header.topbar { position: static; }
+    }
+
+    /* Main Container */
+    main.container {
+      max-width: 1280px;
+      margin: 18px auto;
+      padding: 0 16px;
+    }
+
+    .view { display: none; }
+    .view.active { display: block; }
+
+    /* Registration Alert Banner */
+    .alert-banner {
+      background: #fef3c7;
+      border: 1px solid #f59e0b;
+      color: #78350f;
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 13px;
+    }
+
+    .alert-banner.danger {
+      background: var(--danger-bg);
+      border-color: #f87171;
+      color: #7f1d1d;
+    }
+
+    /* KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    @media (max-width: 1100px) {
+      .kpi-grid { grid-template-columns: repeat(3, 1fr); }
+    }
+
+    @media (max-width: 680px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    @media (max-width: 440px) {
+      .kpi-grid { grid-template-columns: 1fr; }
+    }
+
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 15px;
+      box-shadow: var(--shadow);
+    }
+
+    .kpi-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .kpi-value {
+      font-size: 20px;
+      font-weight: 800;
+      margin: 5px 0 3px;
+      color: var(--text);
+    }
+
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .pos { color: var(--success); }
+    .neg { color: var(--danger); }
+    .warn { color: #b45309; }
+
+    /* Layout Columns */
+    .two-col {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 960px) {
+      .two-col { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    .badge.green { background: var(--success-bg); color: var(--success); border-color: #bbf7d0; }
+    .badge.red { background: var(--danger-bg); color: var(--danger); border-color: #fecaca; }
+    .badge.amber { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 9px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.14s ease;
+    }
+
+    .btn:hover { background: var(--surface-2); }
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-danger {
+      background: var(--danger-bg);
+      color: var(--danger);
+      border-color: #fecaca;
+    }
+    .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
+
+    /* Forms */
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+
+    @media (max-width: 600px) {
+      .form-grid { grid-template-columns: 1fr; }
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .form-group.full { grid-column: 1 / -1; }
+
+    label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      font-size: 14px;
+      font-family: inherit;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(45, 106, 79, 0.14);
+    }
+
+    .calc-preview {
+      background: var(--surface-2);
+      border: 1px dashed var(--primary);
+      border-radius: 9px;
+      padding: 8px 12px;
+      font-size: 13px;
+      color: var(--primary-dark);
+      font-weight: 600;
+    }
+
+    /* Map */
+    #mainMap, #pickerMap {
+      width: 100%;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      z-index: 1;
+    }
+
+    #mainMap { height: 340px; }
+    #pickerMap { height: 220px; }
+
+    /* Cards Lists */
+    .parcel-list, .machine-list {
+      display: grid;
+      gap: 12px;
+    }
+
+    .parcel-item, .machine-item {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      background: var(--surface);
+      transition: border-color 0.15s ease;
+    }
+
+    .parcel-item:hover, .machine-item:hover {
+      border-color: var(--primary);
+    }
+
+    .parcel-item.selected {
+      border: 2px solid var(--primary);
+      background: #f8fcf9;
+    }
+
+    .machine-item.expired {
+      border-left: 5px solid var(--danger);
+      background: #fffafa;
+    }
+
+    .machine-item.soon {
+      border-left: 5px solid #f59e0b;
+      background: #fffdf5;
+    }
+
+    .parcel-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+
+    .parcel-name {
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .parcel-meta {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .parcel-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      background: var(--surface-2);
+      padding: 9px 10px;
+      border-radius: 9px;
+      font-size: 12px;
+      margin: 8px 0;
+    }
+
+    .parcel-stats strong {
+      display: block;
+      font-size: 13px;
+      color: var(--text);
+    }
+
+    .parcel-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th, td {
+      padding: 10px 10px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    th {
+      background: var(--surface-2);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 28px 16px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .hint-box {
+      background: var(--surface-2);
+      border-left: 4px solid var(--primary);
+      padding: 11px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      color: var(--text);
+      margin-bottom: 12px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 76px;
+      right: 18px;
+      background: var(--primary-dark);
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.2);
+      opacity: 0;
+      transform: translateY(8px);
+      transition: all 0.2s ease;
+      z-index: 2000;
+      pointer-events: none;
+    }
+
+    @media (min-width: 769px) {
+      .toast { bottom: 20px; }
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* v4: formulari kao prozori, manje kartica */
+    .kpi-grid { display: none; }
+    body[data-tab="parcele"] .kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); }
+    body[data-tab="parcele"] .kpi-grid > :nth-child(1), body[data-tab="parcele"] .kpi-grid > :nth-child(2), body[data-tab="parcele"] .kpi-grid > :nth-child(5) { display: none; }
+    body[data-tab="finansije"] .kpi-grid { display: grid; }
+    .sheet { display: none; }
+    .sheet.open { display: block; position: fixed; z-index: 2000; left: 0; right: 0; top: 0; bottom: 0; margin: 0; border-radius: 0; overflow-y: auto; padding-bottom: 80px; }
+    #sheetBackdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 1900; }
+    #sheetBackdrop.open { display: block; }
+    .big-add { width: 100%; min-height: 56px; margin-bottom: 14px; border: 0; border-radius: 14px; background: #e8ae2e; color: #16201a; font: 800 19px inherit; font-family: inherit; cursor: pointer; }
+    .add-row { margin-bottom: 14px; }
+    #view-masine .two-col, #view-magacin .two-col { display: block; }
+    @media (min-width: 769px) {
+      .sheet.open { left: 50%; right: auto; top: 4vh; bottom: auto; width: min(680px, 94vw); max-height: 92vh; transform: translateX(-50%); border-radius: 14px; box-shadow: 0 20px 60px rgba(0,0,0,.35); padding-bottom: 20px; }
+    }
+    @media (max-width: 960px) { #view-parcele .two-col > div:first-child { order: 2; } }
+    .two-col > * { min-width: 0; }
+    @media (max-width: 960px) { .two-col { grid-template-columns: minmax(0, 1fr); } }
+    .card-header { flex-wrap: wrap; gap: 8px; }
+
+    #authGate { position: fixed; inset: 0; z-index: 5000; background: #1f3d2b; display: flex; align-items: center; justify-content: center; padding: 16px; overflow: auto; }
+    #authGate.hidden { display: none; }
+    .auth-box { background: #fff; border-radius: 16px; padding: 22px; width: min(420px, 100%); display: flex; flex-direction: column; gap: 12px; font-family: inherit; }
+    .auth-box h2 { margin: 0; color: #1f3d2b; }
+    .auth-box input { min-height: 46px; border: 1px solid #bcc8b2; border-radius: 10px; padding: 0 12px; font: inherit; }
+    .auth-box button { min-height: 46px; border-radius: 10px; border: 1px solid #bcc8b2; background: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+    .auth-box button.main { background: #1f3d2b; color: #fff; border-color: #1f3d2b; }
+    .auth-msg { color: #a3201a; font-size: 14px; min-height: 18px; }
+  </style>
+</head>
+<body data-tab="parcele">
+  <div id="sheetBackdrop" onclick="closeSheets()"></div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon">🌾</div>
+        <div>
+          <h1>Knjiga Polja — Porodični WaWi</h1>
+          <p id="activeHeaderSub">Novo Miloševo • Njive, Magacin i Mašine</p>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <select id="farmFilter" title="Izaberi gazdinstvo">
+          <option value="ALL">Sva gazdinstva</option>
+          <option value="Gazdinstvo 1 (Glavno)">Gazdinstvo 1 (Glavno)</option>
+          <option value="Gazdinstvo 2 (Porodično)">Gazdinstvo 2 (Porodično)</option>
+        </select>
+
+        <select id="seasonFilter" title="Izaberi sezonu"></select>
+
+        <input id="activeUserInput" type="text" placeholder="Ko unosi (npr. Milan)" style="width: 150px;" title="Ime člana porodice koji trenutno unosi" />
+
+        <button class="btn btn-sm" onclick="exportCSV()" title="Izvezi u Excel/CSV">📊 CSV</button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="desktop-nav">
+    <div class="nav-inner">
+      <button class="nav-btn active" data-tab="parcele" onclick="switchTab('parcele')">🗺️ Parcele i Dnevnik</button>
+      <button class="nav-btn" data-tab="masine" onclick="switchTab('masine')">🚜 Garaža i Mašine</button>
+      <button class="nav-btn" data-tab="magacin" onclick="switchTab('magacin')">📦 Magacin (Seme, Đubrivo, Gorivo)</button>
+      <button class="nav-btn" data-tab="finansije" onclick="switchTab('finansije')">💰 Finansije i Bilans</button>
+      <button class="nav-btn" data-tab="podaci" onclick="switchTab('podaci')">💾 Kopija i Podešavanja</button>
+    </div>
+  </nav>
+
+  <main class="container">
+    <!-- Registration Warning Banner -->
+    <div id="regAlertContainer"></div>
+
+    <!-- KPI Summary -->
+    <section class="kpi-grid" id="kpiStrip"></section>
+
+    <!-- TAB 1: PARCELE I DNEVNIK -->
+    <section id="view-parcele" class="view active">
+      <button class="big-add" onclick="openWork()">+ Upiši rad</button>
+      <div class="two-col">
+        <div>
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">🗺️ Mapa atara (Novo Miloševo)</div>
+              <span class="badge" id="parcelCountBadge">0 parcela</span>
+            </div>
+            <div id="mainMap"></div>
+            <p class="parcel-meta" style="margin-top: 8px;">
+              Kliknite na marker parcele za brz izbor dnevnika radova. Za zvanične katastarske granice uvek možete otvoriti GeoSrbiju.
+            </p>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">➕ Nova katastarska parcela</div>
+            </div>
+            <form id="parcelForm" onsubmit="addParcel(event)">
+              <div class="form-grid">
+                <div class="form-group">
+                  <label>Katastarska opština (KO)</label>
+                  <input type="text" id="pKo" value="Novo Miloševo" required />
+                </div>
+                <div class="form-group">
+                  <label>Broj parcele</label>
+                  <input type="text" id="pBroj" placeholder="npr. 4128/1" required />
+                </div>
+                <div class="form-group">
+                  <label>Lokalni naziv njive (potez)</label>
+                  <input type="text" id="pNaziv" placeholder="npr. Kod kanala / Pesak" required />
+                </div>
+                <div class="form-group">
+                  <label>Površina u jutrima (KJ)</label>
+                  <input type="text" inputmode="decimal" id="pKj" placeholder="npr. 5.5 ili 5,5" oninput="updateKjPreview()" required />
+                </div>
+                <div class="form-group full">
+                  <div class="calc-preview" id="kjPreview">Preračun: 0,0000 ha (0,00 ari) • 1 KJ = 0,5755 ha</div>
+                </div>
+                <div class="form-group">
+                  <label>Gazdinstvo</label>
+                  <select id="pGazdinstvo">
+                    <option value="Gazdinstvo 1 (Glavno)">Gazdinstvo 1 (Glavno)</option>
+                    <option value="Gazdinstvo 2 (Porodično)">Gazdinstvo 2 (Porodično)</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label>Status zemljišta</label>
+                  <select id="pStatus">
+                    <option value="Vlasništvo">Vlasništvo</option>
+                    <option value="Zakup">Zakup</option>
+                  </select>
+                </div>
+                <div class="form-group full">
+                  <label>Lokacija na mapi (klikni na mapu da obeležiš njivu)</label>
+                  <div id="pickerMap"></div>
+                  <small class="parcel-meta" id="pickedCoordsLabel">Koordinate: 45.7215, 20.3012 (Novo Miloševo)</small>
+                </div>
+                <div class="form-group full">
+                  <button type="submit" class="btn btn-primary" style="width: 100%;">💾 Sačuvaj parcelu</button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <div>
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">🌾 Spisak njiva</div>
+              <button class="btn btn-sm" onclick="openSheet('parcelSheet')">+ Nova njiva</button>
+            </div>
+            <div id="parcelList" class="parcel-list"></div>
+          </div>
+
+          <div class="card" id="workLogCard">
+            <div class="card-header">
+              <div>
+                <div class="card-title" id="selectedParcelTitle">📒 Dnevnik radova</div>
+                <div class="parcel-meta" id="selectedParcelSubtitle">Izaberite parcelu iznad da upišete radove ili prinos</div>
+              </div>
+              <a id="geoSrbijaLink" href="https://a3.geosrbija.rs/" target="_blank" rel="noopener" class="btn btn-sm">🌍 GeoSrbija</a>
+            </div>
+
+            <div id="workFormContainer" style="display: none;">
+              <form id="workForm" onsubmit="addWorkEntry(event)" style="margin-bottom: 16px;">
+                <div class="form-grid">
+                  <div class="form-group">
+                    <label>Datum</label>
+                    <input type="date" id="wDatum" required />
+                  </div>
+                  <div class="form-group">
+                    <label>Sezona (godina žetve)</label>
+                    <input type="number" id="wSezona" placeholder="automatski" min="2000" max="2100" />
+                  </div>
+                  <div class="form-group">
+                    <label>Vrsta operacije</label>
+                    <select id="wTip" onchange="toggleHarvestFields()">
+                      <option value="Setva">🌱 Setva</option>
+                      <option value="Prihrana / Đubrenje">🧪 Prihrana / Đubrenje</option>
+                      <option value="Zaštita / Prskanje">🚜 Zaštita / Prskanje</option>
+                      <option value="Obrada (oranje/tanjiranje)">⚙️ Obrada (oranje/tanjiranje)</option>
+                      <option value="Žetva / Berba">🌾 Žetva / Berba</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label>Kultura / Hibrid / Sorta</label>
+                    <input type="text" id="wKultura" placeholder="npr. Kukuruz P9911 / Pšenica" required />
+                  </div>
+                  <div class="form-group">
+                    <label>Stavka iz magacina (opciono skida lager)</label>
+                    <select id="wStockItem">
+                      <option value="">-- Bez skidanja sa lagera --</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label>Utrošena količina (sa lagera)</label>
+                    <input type="text" inputmode="decimal" id="wStockQty" placeholder="npr. 500" />
+                  </div>
+                  <div class="form-group">
+                    <label>Dodatni trošak radova/goriva (RSD)</label>
+                    <input type="text" inputmode="decimal" id="wCost" value="0" />
+                  </div>
+
+                  <!-- Harvest fields -->
+                  <div class="form-group harvest-only" style="display: none;">
+                    <label>Ukupan prinos (kg)</label>
+                    <input type="text" inputmode="decimal" id="wYieldKg" placeholder="npr. 24000" />
+                  </div>
+                  <div class="form-group harvest-only" style="display: none;">
+                    <label>Prihod od prodaje / obračun (RSD)</label>
+                    <input type="text" inputmode="decimal" id="wIncome" placeholder="npr. 480000" />
+                  </div>
+
+                  <div class="form-group full">
+                    <label>Napomena (doza, vlaga, parcela/potez, ko je radio)</label>
+                    <input type="text" id="wNote" placeholder="npr. 200 kg/KJ NPK, vlaga 14.2%, radio Dragan" />
+                  </div>
+                  <div class="form-group full">
+                    <button type="submit" class="btn btn-primary" style="width: 100%;">➕ Dodaj zapis u dnevnik</button>
+                  </div>
+                </div>
+              </form>
+
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Datum</th>
+                      <th>Rad / Kultura</th>
+                      <th>Prinos / Utrošak</th>
+                      <th>Trošak / Prihod</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody id="workTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: GARAŽA I MAŠINE -->
+    <section id="view-masine" class="view">
+      <div class="add-row"><button class="btn btn-primary" onclick="openSheet('machineSheet')">+ Nova mašina</button></div>
+      <div class="two-col">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">🚜 Dodaj mašinu u garažu</div>
+          </div>
+          <form id="machineForm" onsubmit="addMachine(event)">
+            <div class="form-grid">
+              <div class="form-group">
+                <label>Kategorija mašine</label>
+                <select id="mCat">
+                  <option value="Traktor">🚜 Traktor</option>
+                  <option value="Prikolica">🚛 Prikolica</option>
+                  <option value="Kombajn">🌾 Kombajn</option>
+                  <option value="Priključna mašina">⚙️ Priključna mašina (plug, sejalica, prskalica...)</option>
+                  <option value="Ostalo / Vozilo">🔧 Ostalo / Vozilo</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Naziv / Marka i model</label>
+                <input type="text" id="mName" placeholder="npr. IMT 539 / Zmaj 489 / Case JX95" required />
+              </div>
+              <div class="form-group">
+                <label>Registarska oznaka (tablica)</label>
+                <input type="text" id="mPlate" placeholder="npr. ZR-045-AB (opciono)" />
+              </div>
+              <div class="form-group">
+                <label>Broj šasije / Serijski broj</label>
+                <input type="text" id="mChassis" placeholder="opciono" />
+              </div>
+              <div class="form-group">
+                <label>Datum poslednje registracije / tehničkog</label>
+                <input type="date" id="mRegDate" />
+              </div>
+              <div class="form-group">
+                <label>Registracija / tehnički važi DO</label>
+                <input type="date" id="mExpiryDate" />
+              </div>
+              <div class="form-group">
+                <label>Gazdinstvo</label>
+                <select id="mGazdinstvo">
+                  <option value="Gazdinstvo 1 (Glavno)">Gazdinstvo 1 (Glavno)</option>
+                  <option value="Gazdinstvo 2 (Porodično)">Gazdinstvo 2 (Porodično)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Radni sati / Stanje (opciono)</label>
+                <input type="text" id="mHours" placeholder="npr. 3.450 r/h" />
+              </div>
+              <div class="form-group full">
+                <label>Servis i napomena (ulje, filteri, gume, osiguranje)</label>
+                <input type="text" id="mNote" placeholder="npr. Zamenjeno ulje i filteri na 3.400 r/h, polisa Dunav" />
+              </div>
+              <div class="form-group full">
+                <button type="submit" class="btn btn-primary" style="width: 100%;">💾 Sačuvaj mašinu u garažu</button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">🏠 Spisak mašina u garaži</div>
+            <span class="badge" id="machineCountBadge">0 mašina</span>
+          </div>
+          <div id="machineList" class="machine-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: MAGACIN -->
+    <section id="view-magacin" class="view">
+      <div class="add-row"><button class="btn btn-primary" onclick="openSheet('stockSheet')">+ Nova nabavka</button></div>
+      <div class="two-col">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">📦 Nabavka / Ulaz u magacin</div>
+          </div>
+          <form id="stockForm" onsubmit="addStockItem(event)">
+            <div class="form-grid">
+              <div class="form-group">
+                <label>Kategorija</label>
+                <select id="sCat">
+                  <option value="Seme">🌱 Seme</option>
+                  <option value="Đubrivo">🧪 Đubrivo</option>
+                  <option value="Zaštita bilja">🧴 Zaštita bilja</option>
+                  <option value="Gorivo (Evro dizel)">⛽ Gorivo (Evro dizel)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Naziv preparata / semena / goriva</label>
+                <input type="text" id="sName" placeholder="npr. UREA 46% / Evro dizel NIS" required />
+              </div>
+              <div class="form-group">
+                <label>Količina (kg / l / vreća)</label>
+                <input type="text" inputmode="decimal" id="sQty" placeholder="npr. 2000" required />
+              </div>
+              <div class="form-group">
+                <label>Jedinica mere</label>
+                <select id="sUnit">
+                  <option value="kg">kg</option>
+                  <option value="l">l</option>
+                  <option value="vreća">vreća</option>
+                  <option value="SJ (setvena jedinica)">SJ</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Ukupna cena nabavke (RSD)</label>
+                <input type="text" inputmode="decimal" id="sPrice" placeholder="npr. 110000" required />
+              </div>
+              <div class="form-group">
+                <label>Gazdinstvo</label>
+                <select id="sGazdinstvo">
+                  <option value="Gazdinstvo 1 (Glavno)">Gazdinstvo 1 (Glavno)</option>
+                  <option value="Gazdinstvo 2 (Porodično)">Gazdinstvo 2 (Porodično)</option>
+                </select>
+              </div>
+              <div class="form-group full">
+                <button type="submit" class="btn btn-primary" style="width: 100%;">📥 Dodaj na lager</button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">📋 Trenutno stanje zaliha</div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Stavka</th>
+                  <th>Na stanju</th>
+                  <th>Vrednost lagera</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="stockTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: FINANSIJE -->
+    <section id="view-finansije" class="view">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">💰 Finansijski bilans po njivi (u RSD i po 1 KJ)</div>
+          <span class="badge" id="kjConversionInfo">1 KJ = 0,5755 ha</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Njiva (Broj parcele)</th>
+                <th>Površina</th>
+                <th>Troškovi (RSD)</th>
+                <th>Prihodi (RSD)</th>
+                <th>Čista zarada</th>
+                <th>Zarada / 1 KJ</th>
+              </tr>
+            </thead>
+            <tbody id="financeTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: KOPIJA I PODEŠAVANJA -->
+    <section id="view-podaci" class="view">
+      <div class="two-col">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">💾 Razmena podataka između telefona i laptopa</div>
+          </div>
+          <div class="hint-box">
+            Svako može da sačuva <strong>JSON rezervnu kopiju</strong> jednim klikom (čuva sve njive, mašine u garaži, magacin i dnevnik radova), pošalje je na WhatsApp/Viber ili Google Drive, a drugi da je učita na svom telefonu ili laptopu.
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
+            <button class="btn btn-primary" onclick="downloadBackup()">⬇️ Sačuvaj kopiju (.json)</button>
+            <label class="btn" style="cursor: pointer;">
+              ⬆️ Učitaj kopiju (.json)
+              <input type="file" accept=".json,application/json" onchange="uploadBackup(event)" style="display: none;" />
+            </label>
+            <button class="btn" onclick="exportCSV()">📊 Izvezi tabelu (.csv)</button>
+          </div>
+          <p class="parcel-meta" id="lastSavedInfo">Poslednja izmena: —</p>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">⚙️ Reset i test podaci</div>
+          </div>
+          <p class="parcel-meta" style="margin-bottom: 12px;">
+            Možete vratiti početne primer-parcele i mašine za Novo Miloševo ili obrisati sve podatke i krenuti od nule.
+          </p>
+          <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+            <button class="btn" onclick="restoreSampleData()">🌱 Vrati primer za Novo Miloševo</button>
+            <button class="btn btn-danger" onclick="clearAllData()">🗑️ Obriši sve podatke</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="mobile-nav">
+    <div class="mobile-nav-grid">
+      <button class="mob-btn active" data-tab="parcele" onclick="switchTab('parcele')">
+        <span class="ico">🗺️</span>
+        <span>Njive</span>
+      </button>
+      <button class="mob-btn" data-tab="masine" onclick="switchTab('masine')">
+        <span class="ico">🚜</span>
+        <span>Garaža</span>
+      </button>
+      <button class="mob-btn" data-tab="magacin" onclick="switchTab('magacin')">
+        <span class="ico">📦</span>
+        <span>Magacin</span>
+      </button>
+      <button class="mob-btn" data-tab="finansije" onclick="switchTab('finansije')">
+        <span class="ico">💰</span>
+        <span>Bilans</span>
+      </button>
+      <button class="mob-btn" data-tab="podaci" onclick="switchTab('podaci')">
+        <span class="ico">💾</span>
+        <span>Kopija</span>
+      </button>
+    </div>
+  </nav>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const KJ_TO_HA = 0.5755;
+    const STORAGE_KEY = 'knjiga_polja_porodicni_wawi_v2';
+    const DEFAULT_CENTER = [45.7215, 20.3012]; // Novo Miloševo
+
+    function addDaysISO(days) {
+      const d = new Date();
+      d.setDate(d.getDate() + days);
+      return d.toISOString().slice(0, 10);
+    }
+
+    const INITIAL_STATE = {
+      activeUser: 'Domaćin',
+      updatedAt: new Date().toLocaleString('sr-RS'),
+      parcels: [
+        {
+          id: 'p-1',
+          ko: 'Novo Miloševo',
+          broj: '3842/1',
+          naziv: 'Potez Pesak',
+          kj: 8.5,
+          gazdinstvo: 'Gazdinstvo 1 (Glavno)',
+          status: 'Vlasništvo',
+          lat: 45.734,
+          lng: 20.322
+        },
+        {
+          id: 'p-2',
+          ko: 'Novo Miloševo',
+          broj: '5190',
+          naziv: 'Kod Tise / Rit',
+          kj: 12.0,
+          gazdinstvo: 'Gazdinstvo 1 (Glavno)',
+          status: 'Zakup',
+          lat: 45.711,
+          lng: 20.278
+        }
+      ],
+      machines: [
+        {
+          id: 'm-1',
+          cat: 'Traktor',
+          name: 'IMT 539 De Luxe',
+          plate: 'ZR-042-NM',
+          chassis: '539-884210',
+          regDate: addDaysISO(-345),
+          expiryDate: addDaysISO(20),
+          gazdinstvo: 'Gazdinstvo 1 (Glavno)',
+          hours: '4.120 r/h',
+          note: 'Tehnički pregled uskoro ističe; zamenjeno motorno ulje'
+        },
+        {
+          id: 'm-2',
+          cat: 'Prikolica',
+          name: 'Zmaj 489 (8t)',
+          plate: 'ZR-819-AA',
+          chassis: 'ZM489-1920',
+          regDate: addDaysISO(-150),
+          expiryDate: addDaysISO(215),
+          gazdinstvo: 'Gazdinstvo 1 (Glavno)',
+          hours: '',
+          note: 'Kočnice i signalizacija ispravni'
+        },
+        {
+          id: 'm-3',
+          cat: 'Priključna mašina',
+          name: 'Setvospremač 2.9m',
+          plate: '',
+          chassis: '',
+          regDate: '',
+          expiryDate: '',
+          gazdinstvo: 'Gazdinstvo 1 (Glavno)',
+          hours: '',
+          note: 'Zamenjene S-opruge pred proleće'
+        }
+      ],
+      stock: [
+        { id: 's-1', cat: 'Đubrivo', name: 'NPK 15:15:15', qty: 1800, unit: 'kg', totalPrice: 99000, gazdinstvo: 'Gazdinstvo 1 (Glavno)' },
+        { id: 's-2', cat: 'Gorivo (Evro dizel)', name: 'Evro dizel', qty: 650, unit: 'l', totalPrice: 123500, gazdinstvo: 'Gazdinstvo 1 (Glavno)' }
+      ],
+      works: [
+        {
+          id: 'w-1',
+          parcelId: 'p-1',
+          datum: '2026-04-18',
+          tip: 'Setva',
+          kultura: 'Kukuruz FAO 490',
+          stockId: 's-1',
+          stockQty: 400,
+          cost: 28000,
+          yieldKg: 0,
+          income: 0,
+          note: 'Startno đubrivo pri setvi',
+          by: 'Domaćin'
+        },
+        {
+          id: 'w-2',
+          parcelId: 'p-1',
+          datum: '2026-09-22',
+          tip: 'Žetva / Berba',
+          kultura: 'Kukuruz FAO 490',
+          stockId: '',
+          stockQty: 0,
+          cost: 19000,
+          yieldKg: 34000,
+          income: 680000,
+          note: 'Vlaga 14.5%, skinuto u jednom danu',
+          by: 'Domaćin'
+        }
+      ]
+    };
+
+    let memoryBackupState = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('knjiga_polja_porodicni_wawi_v1') || memoryBackupState;
+        if (!raw) return structuredClone(INITIAL_STATE);
+        const parsed = JSON.parse(raw);
+        return {
+          ...structuredClone(INITIAL_STATE),
+          ...parsed,
+          parcels: Array.isArray(parsed.parcels) ? parsed.parcels : [],
+          machines: Array.isArray(parsed.machines) ? parsed.machines : structuredClone(INITIAL_STATE.machines),
+          stock: Array.isArray(parsed.stock) ? parsed.stock : [],
+          works: Array.isArray(parsed.works) ? parsed.works : []
+        };
+      } catch {
+        return structuredClone(INITIAL_STATE);
+      }
+    }
+
+    function saveState() {
+      state.updatedAt = new Date().toLocaleString('sr-RS');
+      memoryBackupState = JSON.stringify(state);
+      try {
+        localStorage.setItem(STORAGE_KEY, memoryBackupState);
+      } catch (err) {
+        // Fallback when localStorage is restricted
+      }
+      updateLastSavedLabel();
+    }
+
+    let state = loadState();
+    let selectedParcelId = state.parcels[0]?.id || null;
+    let pickedLatLng = { lat: DEFAULT_CENTER[0], lng: DEFAULT_CENTER[1] };
+
+    let mainMap, pickerMap, pickerMarker;
+    let parcelMarkers = [];
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      setTimeout(() => el.classList.remove('show'), 2500);
+    }
+
+    function fmtNum(n, dec = 0) {
+      return Number(n || 0).toLocaleString('sr-RS', {
+        minimumFractionDigits: dec,
+        maximumFractionDigits: dec
+      });
+    }
+
+    function parseDecimal(val) {
+      if (typeof val === 'number') return val;
+      let t = String(val || '').replace(/\s/g, '');
+      if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+      else if (/^-?[1-9]\d{0,2}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+      const num = parseFloat(t);
+      return Number.isFinite(num) ? num : 0;
+    }
+
+    function defaultSeason(datum, tip) {
+      const y = Number(String(datum).slice(0, 4)) || new Date().getFullYear();
+      const m = Number(String(datum).slice(5, 7));
+      return (m >= 9 && tip !== 'Žetva / Berba') ? y + 1 : y;
+    }
+
+    // Dopunjava stare zapise: sezona i trošak materijala u trenutku unosa
+    function migrate() {
+      for (const w of state.works) {
+        if (!w.sezona) w.sezona = defaultSeason(w.datum, w.tip);
+        if (w.stockId && w.stockCost === undefined) {
+          const it = state.stock.find(x => x.id === w.stockId);
+          if (!it) continue;
+          w.stockCost = it.qty > 0 ? it.totalPrice / it.qty * Number(w.stockQty || 0) : 0;
+          Object.assign(w, { stockName: it.name, stockUnit: it.unit, stockCat: it.cat, stockFarm: it.gazdinstvo });
+        }
+      }
+    }
+
+    let season = null;
+    function fillSeasons() {
+      const years = [...new Set(state.works.map(w => Number(w.sezona)))].sort((a, b) => b - a);
+      if (season === null || (season !== 'ALL' && !years.includes(Number(season)))) season = years.length ? String(years[0]) : 'ALL';
+      const el = document.getElementById('seasonFilter');
+      el.innerHTML = '<option value="ALL">Sve sezone</option>' + years.map(y => `<option value="${y}">Sezona ${y}</option>`).join('');
+      el.value = season;
+    }
+
+    function inSeason(w) { return season === 'ALL' || String(w.sezona) === String(season); }
+
+    function kjToHa(kj) {
+      return Number(kj || 0) * KJ_TO_HA;
+    }
+
+    function kjToAri(kj) {
+      return kjToHa(kj) * 100;
+    }
+
+    function updateKjPreview() {
+      const kj = parseDecimal(document.getElementById('pKj').value);
+      document.getElementById('kjPreview').textContent =
+        `Preračun: ${fmtNum(kjToHa(kj), 4)} ha (${fmtNum(kjToAri(kj), 1)} ari) • 1 KJ = 0,5755 ha`;
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll('.nav-btn, .mob-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.tab === tab);
+      });
+      document.querySelectorAll('.view').forEach(v => {
+        v.classList.toggle('active', v.id === `view-${tab}`);
+      });
+      if (tab === 'parcele') {
+        setTimeout(() => {
+          mainMap?.invalidateSize();
+          pickerMap?.invalidateSize();
+        }, 120);
+      }
+      document.body.dataset.tab = tab;
+      renderAll();
+    }
+
+    function getFilteredParcels() {
+      const f = document.getElementById('farmFilter').value;
+      if (f === 'ALL') return state.parcels;
+      return state.parcels.filter(p => p.gazdinstvo === f);
+    }
+
+    function getFilteredMachines() {
+      const f = document.getElementById('farmFilter').value;
+      if (f === 'ALL') return state.machines;
+      return state.machines.filter(m => m.gazdinstvo === f);
+    }
+
+    function getRegistrationStatus(expiryDateStr) {
+      if (!expiryDateStr) {
+        return { code: 'none', days: null, label: 'Bez registracije', badgeClass: '' };
+      }
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const exp = new Date(expiryDateStr + 'T00:00:00');
+      if (isNaN(exp.getTime())) {
+        return { code: 'none', days: null, label: 'Nepoznat datum', badgeClass: '' };
+      }
+      const diffDays = Math.round((exp - today) / (1000 * 60 * 60 * 24));
+      if (diffDays < 0) {
+        return {
+          code: 'expired',
+          days: diffDays,
+          label: `ISTEKLA pre ${Math.abs(diffDays)} dana`,
+          badgeClass: 'red'
+        };
+      }
+      if (diffDays === 0) {
+        return { code: 'soon', days: 0, label: 'Ističe DANAS!', badgeClass: 'red' };
+      }
+      if (diffDays <= 30) {
+        return {
+          code: 'soon',
+          days: diffDays,
+          label: `Ističe za ${diffDays} dana`,
+          badgeClass: 'amber'
+        };
+      }
+      return {
+        code: 'ok',
+        days: diffDays,
+        label: `Važi još ${diffDays} dana`,
+        badgeClass: 'green'
+      };
+    }
+
+    function formatDateSR(isoDate) {
+      if (!isoDate) return '—';
+      const parts = isoDate.split('-');
+      if (parts.length !== 3) return isoDate;
+      return `${parts[2]}.${parts[1]}.${parts[0]}.`;
+    }
+
+    function renderRegistrationAlerts() {
+      const machines = getFilteredMachines();
+      const urgent = machines
+        .map(m => ({ m, st: getRegistrationStatus(m.expiryDate) }))
+        .filter(x => x.st.code === 'expired' || x.st.code === 'soon')
+        .sort((a, b) => a.st.days - b.st.days);
+
+      const container = document.getElementById('regAlertContainer');
+      if (urgent.length === 0) {
+        container.innerHTML = '';
+        return;
+      }
+
+      const hasExpired = urgent.some(x => x.st.code === 'expired');
+      const itemsText = urgent
+        .map(x => `<strong>${x.m.name}</strong>${x.m.plate ? ' (' + x.m.plate + ')' : ''}: ${x.st.label} (${formatDateSR(x.m.expiryDate)})`)
+        .join(' • ');
+
+      container.innerHTML = `
+        <div class="alert-banner ${hasExpired ? 'danger' : ''}">
+          <div>⚠️ <strong>Podsetnik za registraciju / tehnički:</strong> ${itemsText}</div>
+          <button class="btn btn-sm" onclick="switchTab('masine')">Otvori garažu</button>
+        </div>
+      `;
+    }
+
+    function getParcelFinancials(parcelId) {
+      const pWorks = state.works.filter(w => w.parcelId === parcelId && inSeason(w));
+      let directCost = 0;
+      let stockCost = 0;
+      let income = 0;
+      let yieldKg = 0;
+
+      for (const w of pWorks) {
+        directCost += Number(w.cost || 0);
+        income += Number(w.income || 0);
+        yieldKg += Number(w.yieldKg || 0);
+        stockCost += Number(w.stockCost || 0);
+      }
+      const totalCost = directCost + stockCost;
+      const profit = income - totalCost;
+      return { totalCost, income, profit, yieldKg };
+    }
+
+    function renderKPIs() {
+      const parcels = getFilteredParcels();
+      const machines = getFilteredMachines();
+      const totalKj = parcels.reduce((acc, p) => acc + Number(p.kj || 0), 0);
+      const totalHa = kjToHa(totalKj);
+
+      let totalCost = 0;
+      let totalIncome = 0;
+      for (const p of parcels) {
+        const fin = getParcelFinancials(p.id);
+        totalCost += fin.totalCost;
+        totalIncome += fin.income;
+      }
+      const net = totalIncome - totalCost;
+      const stockValue = state.stock.reduce((acc, s) => acc + Number(s.totalPrice || 0), 0);
+
+      const urgentCount = machines.filter(m => {
+        const st = getRegistrationStatus(m.expiryDate);
+        return st.code === 'expired' || st.code === 'soon';
+      }).length;
+
+      document.getElementById('kpiStrip').innerHTML = `
+        <div class="kpi-card">
+          <div class="kpi-label">Ukupna površina</div>
+          <div class="kpi-value">${fmtNum(totalKj, 2)} KJ</div>
+          <div class="kpi-sub">${fmtNum(totalHa, 2)} ha (${parcels.length} parcela)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Garaža / Mašine</div>
+          <div class="kpi-value">${machines.length} kom</div>
+          <div class="kpi-sub ${urgentCount > 0 ? 'warn' : ''}">
+            ${urgentCount > 0 ? `⚠️ ${urgentCount} ističe u 30 dana` : 'Sve registracije uredne'}
+          </div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Ukupni prihodi</div>
+          <div class="kpi-value pos">${fmtNum(totalIncome)} RSD</div>
+          <div class="kpi-sub">Od evidentirane žetve/prodaje</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Čista zarada</div>
+          <div class="kpi-value ${net >= 0 ? 'pos' : 'neg'}">${fmtNum(net)} RSD</div>
+          <div class="kpi-sub">Troškovi: ${fmtNum(totalCost)} RSD</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Vrednost lagera</div>
+          <div class="kpi-value">${fmtNum(stockValue)} RSD</div>
+          <div class="kpi-sub">${state.stock.length} stavki u magacinu</div>
+        </div>
+      `;
+    }
+
+    function initMaps() {
+      if (typeof L === 'undefined') return;
+
+      mainMap = L.map('mainMap').setView(DEFAULT_CENTER, 13);
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Satelitski snimak © Esri',
+        maxZoom: 18
+      }).addTo(mainMap);
+
+      pickerMap = L.map('pickerMap').setView(DEFAULT_CENTER, 13);
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Satelitski snimak © Esri',
+        maxZoom: 18
+      }).addTo(pickerMap);
+
+      pickerMarker = L.marker(DEFAULT_CENTER, { draggable: true }).addTo(pickerMap);
+
+      function setPicked(lat, lng) {
+        pickedLatLng = { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
+        pickerMarker.setLatLng([pickedLatLng.lat, pickedLatLng.lng]);
+        document.getElementById('pickedCoordsLabel').textContent =
+          `Koordinate: ${pickedLatLng.lat}, ${pickedLatLng.lng}`;
+      }
+
+      pickerMap.on('click', e => setPicked(e.latlng.lat, e.latlng.lng));
+      pickerMarker.on('dragend', () => {
+        const pos = pickerMarker.getLatLng();
+        setPicked(pos.lat, pos.lng);
+      });
+
+      renderMapMarkers();
+    }
+
+    function renderMapMarkers() {
+      if (!mainMap || typeof L === 'undefined') return;
+      parcelMarkers.forEach(m => mainMap.removeLayer(m));
+      parcelMarkers = [];
+
+      const parcels = getFilteredParcels();
+      parcels.forEach(p => {
+        if (typeof p.lat === 'number' && typeof p.lng === 'number') {
+          const marker = L.circleMarker([p.lat, p.lng], {
+            radius: p.id === selectedParcelId ? 10 : 7,
+            color: '#ffffff',
+            weight: 2,
+            fillColor: p.id === selectedParcelId ? '#f59e0b' : '#2d6a4f',
+            fillOpacity: 0.95
+          }).addTo(mainMap);
+
+          marker.bindPopup(`<strong>${p.naziv}</strong><br/>Parcela: ${p.broj} (${p.ko})<br/>${fmtNum(p.kj, 2)} KJ (${fmtNum(kjToHa(p.kj), 2)} ha)`);
+          marker.on('click', () => selectParcel(p.id));
+          parcelMarkers.push(marker);
+        }
+      });
+
+      if (parcels.length > 0 && parcels[0].lat) {
+        mainMap.setView([parcels[0].lat, parcels[0].lng], 13);
+      }
+    }
+
+    function addParcel(e) {
+      e.preventDefault();
+      const ko = document.getElementById('pKo').value.trim();
+      const broj = document.getElementById('pBroj').value.trim();
+      const naziv = document.getElementById('pNaziv').value.trim();
+      const kj = parseDecimal(document.getElementById('pKj').value);
+      const gazdinstvo = document.getElementById('pGazdinstvo').value;
+      const status = document.getElementById('pStatus').value;
+
+      if (!broj || !naziv) {
+        showToast('Unesite broj parcele i naziv njive');
+        return;
+      }
+      if (!(kj > 0)) {
+        showToast('Unesite površinu u jutrima (veću od 0)');
+        return;
+      }
+
+      const newParcel = {
+        id: 'p-' + Date.now(),
+        ko,
+        broj,
+        naziv,
+        kj,
+        gazdinstvo,
+        status,
+        lat: pickedLatLng.lat,
+        lng: pickedLatLng.lng
+      };
+
+      state.parcels.unshift(newParcel);
+      selectedParcelId = newParcel.id;
+      const farmFilterEl = document.getElementById('farmFilter');
+      if (farmFilterEl && farmFilterEl.value !== 'ALL' && farmFilterEl.value !== gazdinstvo) {
+        farmFilterEl.value = 'ALL';
+      }
+      saveState();
+
+      document.getElementById('pBroj').value = '';
+      document.getElementById('pNaziv').value = '';
+      document.getElementById('pKj').value = '';
+      updateKjPreview();
+
+      renderAll();
+      showToast('Parcela sačuvana');
+    }
+
+    function deleteParcel(id) {
+      if (!confirm('Obrisati ovu parcelu i sve njene zapise iz dnevnika?')) return;
+      state.parcels = state.parcels.filter(p => p.id !== id);
+      state.works = state.works.filter(w => w.parcelId !== id);
+      if (selectedParcelId === id) {
+        selectedParcelId = state.parcels[0]?.id || null;
+      }
+      saveState();
+      renderAll();
+      showToast('Parcela obrisana');
+    }
+
+    function selectParcel(id) {
+      selectedParcelId = id;
+      renderParcelList();
+      renderWorkSection();
+      renderMapMarkers();
+    }
+
+    function renderParcelList() {
+      const parcels = getFilteredParcels();
+      document.getElementById('parcelCountBadge').textContent = `${parcels.length} parcela`;
+
+      const listEl = document.getElementById('parcelList');
+      if (parcels.length === 0) {
+        listEl.innerHTML = `<div class="empty-state">Nema unetih parcela za izabrani filter. Dodajte novu parcelu levo.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = parcels.map(p => {
+        const fin = getParcelFinancials(p.id);
+        const isSel = p.id === selectedParcelId;
+        return `
+          <div class="parcel-item ${isSel ? 'selected' : ''}" onclick="selectParcel('${p.id}')">
+            <div class="parcel-top">
+              <div>
+                <div class="parcel-name">${p.naziv} <span class="badge">${p.broj}</span></div>
+                <div class="parcel-meta">${p.ko} • ${p.gazdinstvo} • ${p.status}</div>
+              </div>
+              <span class="badge ${fin.profit >= 0 ? 'green' : 'red'}">
+                ${fin.profit >= 0 ? '+' : ''}${fmtNum(fin.profit)} RSD
+              </span>
+            </div>
+            <div class="parcel-stats">
+              <div><span>Površina</span><strong>${fmtNum(p.kj, 2)} KJ</strong></div>
+              <div><span>Hektari</span><strong>${fmtNum(kjToHa(p.kj), 2)} ha</strong></div>
+              <div><span>Prinos</span><strong>${fmtNum(fin.yieldKg)} kg</strong></div>
+            </div>
+            <div class="parcel-actions" onclick="event.stopPropagation()">
+              <button class="btn btn-sm btn-primary" onclick="selectParcel('${p.id}')">📒 Dnevnik</button>
+              <a class="btn btn-sm" href="https://a3.geosrbija.rs/" target="_blank" rel="noopener">🌍 GeoSrbija</a>
+              <button class="btn btn-sm btn-danger" onclick="deleteParcel('${p.id}')">Obriši</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /* MACHINES / GARAGE */
+    function addMachine(e) {
+      e.preventDefault();
+      const cat = document.getElementById('mCat').value;
+      const name = document.getElementById('mName').value.trim();
+      const plate = document.getElementById('mPlate').value.trim();
+      const chassis = document.getElementById('mChassis').value.trim();
+      const regDate = document.getElementById('mRegDate').value;
+      const expiryDate = document.getElementById('mExpiryDate').value;
+      const gazdinstvo = document.getElementById('mGazdinstvo').value;
+      const hours = document.getElementById('mHours').value.trim();
+      const note = document.getElementById('mNote').value.trim();
+
+      if (!name) {
+        showToast('Unesite naziv mašine');
+        return;
+      }
+
+      state.machines.unshift({
+        id: 'm-' + Date.now(),
+        cat,
+        name,
+        plate,
+        chassis,
+        regDate,
+        expiryDate,
+        gazdinstvo,
+        hours,
+        note
+      });
+
+      const farmFilterEl = document.getElementById('farmFilter');
+      if (farmFilterEl && farmFilterEl.value !== 'ALL' && farmFilterEl.value !== gazdinstvo) {
+        farmFilterEl.value = 'ALL';
+      }
+
+      saveState();
+      document.getElementById('mName').value = '';
+      document.getElementById('mPlate').value = '';
+      document.getElementById('mChassis').value = '';
+      document.getElementById('mRegDate').value = '';
+      document.getElementById('mExpiryDate').value = '';
+      document.getElementById('mHours').value = '';
+      document.getElementById('mNote').value = '';
+
+      renderAll();
+      showToast('Mašina dodata u garažu');
+    }
+
+    function renewMachineRegistration(id) {
+      const m = state.machines.find(x => x.id === id);
+      if (!m) return;
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const nextYear = new Date();
+      nextYear.setFullYear(nextYear.getFullYear() + 1);
+      const nextYearStr = nextYear.toISOString().slice(0, 10);
+
+      m.regDate = todayStr;
+      m.expiryDate = nextYearStr;
+      saveState();
+      renderAll();
+      showToast(`Registracija produžena do ${formatDateSR(nextYearStr)}`);
+    }
+
+    function deleteMachine(id) {
+      if (!confirm('Ukloniti ovu mašinu iz garaže?')) return;
+      state.machines = state.machines.filter(m => m.id !== id);
+      saveState();
+      renderAll();
+      showToast('Mašina uklonjena');
+    }
+
+    function renderMachines() {
+      const machines = getFilteredMachines();
+      document.getElementById('machineCountBadge').textContent = `${machines.length} mašina`;
+
+      const listEl = document.getElementById('machineList');
+      if (machines.length === 0) {
+        listEl.innerHTML = `<div class="empty-state">Garaža je trenutno prazna. Dodajte traktor, prikolicu ili priključnu mašinu levo.</div>`;
+        return;
+      }
+
+      // Sort so expired / expiring soon appear first
+      const sorted = [...machines].sort((a, b) => {
+        const da = a.expiryDate ? new Date(a.expiryDate).getTime() : Number.MAX_SAFE_INTEGER;
+        const db = b.expiryDate ? new Date(b.expiryDate).getTime() : Number.MAX_SAFE_INTEGER;
+        return da - db;
+      });
+
+      listEl.innerHTML = sorted.map(m => {
+        const st = getRegistrationStatus(m.expiryDate);
+        const cardClass = st.code === 'expired' ? 'expired' : (st.code === 'soon' ? 'soon' : '');
+        return `
+          <div class="machine-item ${cardClass}">
+            <div class="parcel-top">
+              <div>
+                <div class="parcel-name">${m.name} <span class="badge">${m.cat}</span></div>
+                <div class="parcel-meta">
+                  ${m.plate ? `Tablica: <strong>${m.plate}</strong> • ` : ''}
+                  ${m.chassis ? `Šasija: ${m.chassis} • ` : ''}
+                  ${m.gazdinstvo}
+                </div>
+              </div>
+              <span class="badge ${st.badgeClass}">${st.label}</span>
+            </div>
+
+            <div class="parcel-stats">
+              <div><span>Poslednja reg.</span><strong>${formatDateSR(m.regDate)}</strong></div>
+              <div><span>Važi do</span><strong>${formatDateSR(m.expiryDate)}</strong></div>
+              <div><span>Radni sati</span><strong>${m.hours || '—'}</strong></div>
+            </div>
+
+            ${m.note ? `<div class="parcel-meta" style="margin-bottom: 6px;">📝 ${m.note}</div>` : ''}
+
+            <div class="parcel-actions">
+              ${m.expiryDate ? `<button class="btn btn-sm btn-primary" onclick="renewMachineRegistration('${m.id}')">🔄 Produži +1 god.</button>` : ''}
+              <button class="btn btn-sm btn-danger" onclick="deleteMachine('${m.id}')">Obriši</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function toggleHarvestFields() {
+      const isHarvest = document.getElementById('wTip').value === 'Žetva / Berba';
+      document.querySelectorAll('.harvest-only').forEach(el => {
+        el.style.display = isHarvest ? 'flex' : 'none';
+      });
+    }
+
+    function renderWorkSection() {
+      const parcel = state.parcels.find(p => p.id === selectedParcelId);
+      const formBox = document.getElementById('workFormContainer');
+      const titleEl = document.getElementById('selectedParcelTitle');
+      const subEl = document.getElementById('selectedParcelSubtitle');
+
+      if (!parcel) {
+        titleEl.textContent = '📒 Dnevnik radova';
+        subEl.textContent = 'Izaberite ili dodajte parcelu da biste upisivali radove.';
+        formBox.style.display = 'none';
+        return;
+      }
+
+      formBox.style.display = 'block';
+      titleEl.textContent = `📒 ${parcel.naziv} (Parc. ${parcel.broj})`;
+      subEl.textContent = `${parcel.ko} • ${fmtNum(parcel.kj, 2)} KJ (${fmtNum(kjToHa(parcel.kj), 2)} ha)`;
+
+      const stockSel = document.getElementById('wStockItem');
+      const currentVal = stockSel.value;
+      stockSel.innerHTML = `<option value="">-- Bez skidanja sa lagera --</option>` +
+        state.stock.map(s => `<option value="${s.id}">${s.name} (stanje: ${fmtNum(s.qty, 2)} ${s.unit})</option>`).join('');
+      if (state.stock.some(s => s.id === currentVal)) {
+        stockSel.value = currentVal;
+      }
+
+      if (!document.getElementById('wDatum').value) {
+        document.getElementById('wDatum').value = new Date().toISOString().slice(0, 10);
+      }
+
+      const works = state.works.filter(w => w.parcelId === parcel.id && inSeason(w));
+      const tbody = document.getElementById('workTableBody');
+
+      if (works.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="empty-state">Još nema unetih radova za ovu parcelu.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = works.map(w => {
+        const stItem = w.stockName ? { name: w.stockName, unit: w.stockUnit } : null;
+        const stockText = (stItem && Number(w.stockQty) > 0)
+          ? `Utrošak: ${fmtNum(w.stockQty, 2)} ${stItem.unit} (${stItem.name})`
+          : (Number(w.yieldKg) > 0 ? `Prinos: ${fmtNum(w.yieldKg)} kg` : '—');
+
+        return `
+          <tr>
+            <td>${w.datum}</td>
+            <td><strong>${w.tip}</strong><br/><span class="parcel-meta">${w.kultura}${w.note ? ' • ' + w.note : ''}</span></td>
+            <td>${stockText}</td>
+            <td>
+              ${Number(w.cost) > 0 ? `<div class="neg">-${fmtNum(w.cost)} RSD</div>` : ''}
+              ${Number(w.income) > 0 ? `<div class="pos">+${fmtNum(w.income)} RSD</div>` : ''}
+            </td>
+            <td><button class="btn btn-sm btn-danger" onclick="deleteWork('${w.id}')">✕</button></td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function addWorkEntry(e) {
+      e.preventDefault();
+      if (!selectedParcelId) return;
+
+      const datum = document.getElementById('wDatum').value;
+      const tip = document.getElementById('wTip').value;
+      const kultura = document.getElementById('wKultura').value.trim();
+      const stockId = document.getElementById('wStockItem').value;
+      const stockQty = parseDecimal(document.getElementById('wStockQty').value);
+      const cost = parseDecimal(document.getElementById('wCost').value);
+      const yieldKg = parseDecimal(document.getElementById('wYieldKg').value);
+      const income = parseDecimal(document.getElementById('wIncome').value);
+      const note = document.getElementById('wNote').value.trim();
+
+      const sezona = Number(document.getElementById('wSezona').value) || defaultSeason(datum, tip);
+      let used = {};
+      if (stockId && stockQty > 0) {
+        const item = state.stock.find(s => s.id === stockId);
+        if (!item || stockQty > item.qty) {
+          alert(`Nema dovoljno na lageru. Na stanju: ${item ? fmtNum(item.qty, 2) + ' ' + item.unit : 0}. Zapis nije sačuvan.`);
+          return;
+        }
+        const value = item.totalPrice / item.qty * stockQty;
+        used = { stockCost: value, stockName: item.name, stockUnit: item.unit, stockCat: item.cat, stockFarm: item.gazdinstvo };
+        item.qty = Number((item.qty - stockQty).toFixed(4));
+        item.totalPrice = Math.max(0, Math.round(item.totalPrice - value));
+      }
+      const harvest = tip === 'Žetva / Berba';
+
+      state.works.unshift({
+        id: 'w-' + Date.now(),
+        parcelId: selectedParcelId,
+        datum,
+        tip,
+        kultura,
+        stockId,
+        stockQty: stockId ? stockQty : 0,
+        ...used,
+        sezona,
+        cost,
+        yieldKg: harvest ? yieldKg : 0,
+        income: harvest ? income : 0,
+        note,
+        by: state.activeUser
+      });
+
+      season = String(sezona);
+      saveState();
+      document.getElementById('wSezona').value = '';
+      document.getElementById('wKultura').value = '';
+      document.getElementById('wStockQty').value = '';
+      document.getElementById('wCost').value = '0';
+      document.getElementById('wYieldKg').value = '';
+      document.getElementById('wIncome').value = '';
+      document.getElementById('wNote').value = '';
+
+      renderAll();
+      showToast('Zapis dodat u dnevnik');
+    }
+
+    function deleteWork(id) {
+      const w = state.works.find(x => x.id === id);
+      if (!w || !confirm('Obrisati zapis? Utrošeni materijal se vraća na lager.')) return;
+      if (w.stockId && w.stockQty > 0 && w.stockName) {
+        let item = state.stock.find(s => s.id === w.stockId) ||
+          state.stock.find(s => s.name.toLowerCase() === w.stockName.toLowerCase() && s.unit === w.stockUnit);
+        if (!item) {
+          item = { id: w.stockId, cat: w.stockCat, name: w.stockName, qty: 0, unit: w.stockUnit, totalPrice: 0, gazdinstvo: w.stockFarm };
+          state.stock.unshift(item);
+        }
+        item.qty = Number((item.qty + Number(w.stockQty)).toFixed(4));
+        item.totalPrice = Math.round(item.totalPrice + Number(w.stockCost || 0));
+      }
+      state.works = state.works.filter(w => w.id !== id);
+      saveState();
+      renderAll();
+      showToast('Zapis obrisan');
+    }
+
+    function addStockItem(e) {
+      e.preventDefault();
+      const cat = document.getElementById('sCat').value;
+      const name = document.getElementById('sName').value.trim();
+      const qty = parseDecimal(document.getElementById('sQty').value);
+      const unit = document.getElementById('sUnit').value;
+      const totalPrice = parseDecimal(document.getElementById('sPrice').value);
+      const gazdinstvo = document.getElementById('sGazdinstvo').value;
+
+      if (!name || !(qty > 0)) {
+        showToast('Unesite naziv i količinu');
+        return;
+      }
+
+      const existing = state.stock.find(s => s.name.toLowerCase() === name.toLowerCase() && s.unit === unit);
+      if (existing) {
+        existing.qty = Number((existing.qty + qty).toFixed(4));
+        existing.totalPrice += totalPrice;
+      } else {
+        state.stock.unshift({
+          id: 's-' + Date.now(),
+          cat,
+          name,
+          qty,
+          unit,
+          totalPrice,
+          gazdinstvo
+        });
+      }
+
+      saveState();
+      document.getElementById('sName').value = '';
+      document.getElementById('sQty').value = '';
+      document.getElementById('sPrice').value = '';
+
+      renderAll();
+      showToast('Dodato u magacin');
+    }
+
+    function deleteStock(id) {
+      state.stock = state.stock.filter(s => s.id !== id);
+      saveState();
+      renderAll();
+      showToast('Stavka uklonjena iz lagera');
+    }
+
+    function renderStock() {
+      const tbody = document.getElementById('stockTableBody');
+      if (state.stock.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" class="empty-state">Magacin je trenutno prazan.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = state.stock.map(s => {
+        const low = s.qty <= 50;
+        return `
+          <tr>
+            <td><strong>${s.name}</strong><br/><span class="parcel-meta">${s.cat} • ${s.gazdinstvo}</span></td>
+            <td>
+              <span class="badge ${low ? 'amber' : 'green'}">${fmtNum(s.qty, 2)} ${s.unit}</span>
+            </td>
+            <td>${fmtNum(s.totalPrice)} RSD</td>
+            <td><button class="btn btn-sm btn-danger" onclick="deleteStock('${s.id}')">✕</button></td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderFinance() {
+      const parcels = getFilteredParcels();
+      const tbody = document.getElementById('financeTableBody');
+      if (parcels.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="empty-state">Nema parcela za prikaz bilansa.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = parcels.map(p => {
+        const fin = getParcelFinancials(p.id);
+        const perKj = p.kj > 0 ? fin.profit / p.kj : 0;
+        return `
+          <tr>
+            <td><strong>${p.naziv}</strong><br/><span class="parcel-meta">Parc. ${p.broj} (${p.ko})</span></td>
+            <td>${fmtNum(p.kj, 2)} KJ<br/><span class="parcel-meta">${fmtNum(kjToHa(p.kj), 2)} ha</span></td>
+            <td class="neg">${fmtNum(fin.totalCost)} RSD</td>
+            <td class="pos">${fmtNum(fin.income)} RSD</td>
+            <td class="${fin.profit >= 0 ? 'pos' : 'neg'}"><strong>${fmtNum(fin.profit)} RSD</strong></td>
+            <td class="${perKj >= 0 ? 'pos' : 'neg'}"><strong>${fmtNum(perKj)} RSD / KJ</strong></td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function downloadBackup() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const dateStr = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `knjiga-polja-novo-milosevo-${dateStr}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Rezervna kopija sačuvana');
+    }
+
+    function uploadBackup(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const imported = JSON.parse(reader.result);
+          if (!Array.isArray(imported.parcels)) {
+            alert('Fajl nije ispravna kopija aplikacije Knjiga Polja.');
+            return;
+          }
+          state = {
+            ...structuredClone(INITIAL_STATE),
+            ...imported,
+            machines: Array.isArray(imported.machines) ? imported.machines : []
+          };
+          selectedParcelId = state.parcels[0]?.id || null;
+          saveState();
+          renderAll();
+          showToast('Podaci uspešno učitani');
+        } catch {
+          alert('Greška pri čitanju JSON fajla.');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    function exportCSV() {
+      const rows = [['Naziv njive', 'Broj parcele', 'KO', 'Gazdinstvo', 'Povrsina (KJ)', 'Povrsina (ha)', 'Troskovi (RSD)', 'Prihodi (RSD)', 'Zarada (RSD)', 'Zarada po KJ (RSD)']];
+      getFilteredParcels().forEach(p => {
+        const fin = getParcelFinancials(p.id);
+        const perKj = p.kj > 0 ? (fin.profit / p.kj).toFixed(0) : 0;
+        rows.push([
+          `"${p.naziv}"`,
+          `"${p.broj}"`,
+          `"${p.ko}"`,
+          `"${p.gazdinstvo}"`,
+          p.kj,
+          kjToHa(p.kj).toFixed(4),
+          Math.round(fin.totalCost),
+          Math.round(fin.income),
+          Math.round(fin.profit),
+          perKj
+        ]);
+      });
+
+      const csvContent = '\uFEFF' + rows.map(r => r.join(';')).join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `knjiga-polja-bilans-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('CSV izvezen za Excel');
+    }
+
+    function restoreSampleData() {
+      if (!confirm('Vratiti početni primer podataka za Novo Miloševo?')) return;
+      state = structuredClone(INITIAL_STATE);
+      selectedParcelId = state.parcels[0]?.id || null;
+      saveState();
+      renderAll();
+      showToast('Primer podataka vraćen');
+    }
+
+    function clearAllData() {
+      if (!confirm('Sigurno obrisati sve parcele, mašine, radove i magacin?')) return;
+      state = {
+        activeUser: state.activeUser || 'Domaćin',
+        updatedAt: new Date().toLocaleString('sr-RS'),
+        parcels: [],
+        machines: [],
+        stock: [],
+        works: []
+      };
+      selectedParcelId = null;
+      saveState();
+      renderAll();
+      showToast('Svi podaci su obrisani');
+    }
+
+    function updateLastSavedLabel() {
+      const el = document.getElementById('lastSavedInfo');
+      if (el) {
+        el.textContent = `Poslednja izmena: ${state.updatedAt || '—'} • Unosi: ${state.activeUser || 'Domaćin'}`;
+      }
+    }
+
+    function renderAll() {
+      migrate();
+      fillSeasons();
+      renderRegistrationAlerts();
+      renderKPIs();
+      renderParcelList();
+      renderMachines();
+      renderWorkSection();
+      renderStock();
+      renderFinance();
+      renderMapMarkers();
+      updateLastSavedLabel();
+    }
+
+    document.getElementById('farmFilter').addEventListener('change', renderAll);
+    document.getElementById('seasonFilter').addEventListener('change', e => { season = e.target.value; renderAll(); });
+    const activeUserEl = document.getElementById('activeUserInput');
+    activeUserEl.value = state.activeUser || '';
+    activeUserEl.addEventListener('input', e => {
+      state.activeUser = e.target.value.trim() || 'Domaćin';
+      saveState();
+    });
+
+
+    // ---- v4: formulari u prozorima ----
+    function closeSheets() {
+      document.querySelectorAll('.sheet.open').forEach(x => x.classList.remove('open'));
+      document.getElementById('sheetBackdrop').classList.remove('open');
+      document.body.style.overflow = '';
+    }
+    function openSheet(id) {
+      closeSheets();
+      const el = document.getElementById(id);
+      el.classList.add('open'); el.scrollTop = 0;
+      document.getElementById('sheetBackdrop').classList.add('open');
+      document.body.style.overflow = 'hidden';
+      setTimeout(() => pickerMap?.invalidateSize(), 150);
+    }
+    function makeSheet(formId, id, title) {
+      const card = document.getElementById(formId).closest('.card');
+      card.id = id; card.classList.add('sheet');
+      const hdr = card.querySelector('.card-header');
+      hdr.insertAdjacentHTML('beforeend', '<button class="btn btn-sm" type="button" onclick="closeSheets()">Zatvori</button>');
+      document.body.appendChild(card);
+    }
+    makeSheet('parcelForm', 'parcelSheet');
+    makeSheet('machineForm', 'machineSheet');
+    makeSheet('stockForm', 'stockSheet');
+    (function () {
+      const wc = document.getElementById('workFormContainer');
+      const sh = document.createElement('div');
+      sh.className = 'card sheet'; sh.id = 'workSheet';
+      sh.innerHTML = '<div class="card-header"><div class="card-title">➕ Upiši rad</div><button class="btn btn-sm" type="button" onclick="closeSheets()">Zatvori</button></div>' +
+        '<div class="form-group" style="margin-bottom:12px"><label>Njiva</label><select id="wParcelPick"></select></div>';
+      sh.appendChild(document.getElementById('workForm')); document.body.appendChild(sh);
+      document.getElementById('wParcelPick').addEventListener('change', e => selectParcel(e.target.value));
+    })();
+    function fillParcelPick() {
+      const el = document.getElementById('wParcelPick');
+      el.innerHTML = state.parcels.map(p => `<option value="${p.id}">${p.naziv} (${fmtNum(p.kj, 2)} KJ)</option>`).join('');
+      if (selectedParcelId) el.value = selectedParcelId;
+    }
+    function openWork() {
+      if (!state.parcels.length) { alert('Prvo dodajte njivu.'); openSheet('parcelSheet'); return; }
+      if (!state.parcels.some(p => p.id === selectedParcelId)) selectParcel(state.parcels[0].id);
+      fillParcelPick();
+      openSheet('workSheet');
+    }
+    let savedFlag = false;
+    const _saveState = saveState;
+    saveState = function () { savedFlag = true; return _saveState.apply(this, arguments); };
+    ['addParcel', 'addMachine', 'addStockItem', 'addWorkEntry'].forEach(n => {
+      const orig = window[n];
+      window[n] = function (e) { savedFlag = false; const r = orig.call(this, e); if (savedFlag) closeSheets(); return r; };
+    });
+    const _renderAll = renderAll;
+    renderAll = function () { _renderAll(); fillParcelPick(); };
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheets(); });
+
+    initMaps();
+    renderAll();
+  </script>
+
+  <div id="authGate"><div class="auth-box" id="authBox"></div></div>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+    import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+    import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, writeBatch, getDoc, getDocs, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+    const ADMIN = 'radojcin.veljko@gmail.com';
+    const app = initializeApp({
+      apiKey: "AIzaSyCMMvIgLc8HjVt5uB7w9YzlwduAXruTt7Y",
+      authDomain: "pg-program.firebaseapp.com",
+      projectId: "pg-program",
+      storageBucket: "pg-program.firebasestorage.app",
+      messagingSenderId: "860031566092",
+      appId: "1:860031566092:web:c7bb7bb3f644dad5890929"
+    });
+    const auth = getAuth(app);
+    const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+    const COLS = ['parcels', 'works', 'stock', 'machines'];
+    const sj = v => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x)) ? Object.fromEntries(Object.keys(x).sort().map(q => [q, x[q]])) : x);
+    let unsubs = [], synced = {}, ready = {}, live = false, me = null;
+
+    // ---- prijava ----
+    const box = document.getElementById('authBox');
+    const ERR = { 'auth/invalid-credential': 'Pogrešna e-adresa ili lozinka.', 'auth/invalid-email': 'E-adresa nije ispravna.', 'auth/email-already-in-use': 'Nalog već postoji. Prijavi se.', 'auth/weak-password': 'Lozinka mora imati bar 6 znakova.', 'auth/network-request-failed': 'Nema veze sa internetom.', 'auth/too-many-requests': 'Previše pokušaja. Probaj kasnije.' };
+    const say = e => { document.getElementById('authMsg').textContent = ERR[e.code] || ('Greška: ' + (e.code || e.message)); };
+    const vals = () => [document.getElementById('aEmail').value.trim().toLowerCase(), document.getElementById('aPass').value];
+    function gate(view, extra) {
+      document.getElementById('authGate').classList.remove('hidden');
+      const out = '<button onclick="authOut()">Odjavi se</button>';
+      if (view === 'login') box.innerHTML = `<h2>🌾 Knjiga Polja</h2><div>Prijavi se da vidiš podatke gazdinstva.</div><input id="aEmail" type="email" placeholder="E-adresa" autocomplete="username"><input id="aPass" type="password" placeholder="Lozinka" autocomplete="current-password"><div class="auth-msg" id="authMsg"></div><button class="main" onclick="authIn()">Prijavi se</button><button onclick="authNew()">Napravi nalog (samo ako te je upravnik dozvolio)</button><button onclick="authReset()">Zaboravljena lozinka</button>`;
+      else if (view === 'verify') box.innerHTML = `<h2>Potvrdi e-adresu</h2><div>Poslali smo poruku na <b>${me}</b>. Otvori je, klikni na link, pa se vrati ovde. Proveri i neželjenu poštu (Spam).</div><div class="auth-msg" id="authMsg"></div><button class="main" onclick="authVerified()">Već sam potvrdio</button><button onclick="authResend()">Pošalji poruku ponovo</button>${out}`;
+      else if (view === 'denied') box.innerHTML = `<h2>Nemaš pristup</h2><div>Nalog <b>${me}</b> nije na spisku dozvoljenih. Zamoli upravnika da te doda, pa se prijavi ponovo.</div><div class="auth-msg">${extra || ''}</div>${out}`;
+      else box.innerHTML = '<div>Učitavanje…</div>';
+    }
+    window.authIn = async () => { const [e, p] = vals(); try { await signInWithEmailAndPassword(auth, e, p); } catch (x) { say(x); } };
+    window.authNew = async () => { const [e, p] = vals(); try { const c = await createUserWithEmailAndPassword(auth, e, p); await sendEmailVerification(c.user); } catch (x) { say(x); } };
+    window.authReset = async () => { const [e] = vals(); try { await sendPasswordResetEmail(auth, e); document.getElementById('authMsg').style.color = '#1d6b35'; document.getElementById('authMsg').textContent = 'Poslata je poruka za novu lozinku.'; } catch (x) { say(x); } };
+    window.authResend = async () => { try { await sendEmailVerification(auth.currentUser); document.getElementById('authMsg').textContent = 'Poslato ponovo.'; } catch (x) { say(x); } };
+    window.authVerified = async () => { try { await auth.currentUser.reload(); await auth.currentUser.getIdToken(true); location.reload(); } catch (x) { say(x); } };
+    window.authOut = async () => { await signOut(auth); location.reload(); };
+
+    onAuthStateChanged(auth, async u => {
+      unsubs.forEach(f => f()); unsubs = []; live = false; ready = {}; synced = {};
+      if (!u) { me = null; gate('login'); return; }
+      me = (u.email || '').toLowerCase();
+      gate('load');
+      try { await u.reload(); } catch {}
+      if (!auth.currentUser.emailVerified) { gate('verify'); return; }
+      if (me !== ADMIN) {
+        try { if (!(await getDoc(doc(db, 'members', me))).exists()) { gate('denied'); return; } } catch (e) { gate('denied', e.code); return; }
+      }
+      start();
+    });
+
+    // ---- sinhronizacija sa bazom ----
+    function start() {
+      state.parcels = []; state.works = []; state.stock = []; state.machines = [];
+      COLS.forEach(c => unsubs.push(onSnapshot(collection(db, c), snap => {
+        const arr = [], m = new Map();
+        snap.forEach(d => { const o = d.data(); arr.push(o); m.set(d.id, sj(o)); });
+        if (c === 'works') arr.sort((a, b) => (b.datum || '').localeCompare(a.datum || '') || String(b.id).localeCompare(String(a.id)));
+        state[c] = arr; synced[c] = m; ready[c] = true;
+        if (COLS.every(k => ready[k])) {
+          live = true;
+          document.getElementById('authGate').classList.add('hidden');
+          if (!state.parcels.some(p => p.id === selectedParcelId)) selectedParcelId = state.parcels[0]?.id || null;
+          renderAll();
+        }
+      }, e => gate('denied', e.code))));
+      renderAccountCard();
+    }
+    async function push() {
+      if (!live) return;
+      const ops = [];
+      for (const c of COLS) {
+        const cur = new Map(state[c].map(x => [String(x.id), x])), old = synced[c];
+        for (const [id, o] of cur) { const j = sj(o); if (old.get(id) !== j) { ops.push(b => b.set(doc(db, c, id), JSON.parse(JSON.stringify(o)))); old.set(id, j); } }
+        for (const id of [...old.keys()]) if (!cur.has(id)) { ops.push(b => b.delete(doc(db, c, id))); old.delete(id); }
+      }
+      for (let i = 0; i < ops.length; i += 400) {
+        const b = writeBatch(db); ops.slice(i, i + 400).forEach(f => f(b));
+        b.commit().catch(e => alert('Nije sačuvano u bazi: ' + (e.code || e.message)));
+      }
+    }
+    const prevSave = window.saveState;
+    window.saveState = function () { const r = prevSave.apply(this, arguments); push(); return r; };
+
+    // opcije koje bi pregazile podatke cele porodice
+    const prevUpload = window.uploadBackup;
+    window.uploadBackup = function (e) {
+      if (!confirm('Učitavanje kopije ZAMENJUJE podatke svih članova u zajedničkoj bazi. Nastaviti?')) { e.target.value = ''; return; }
+      return prevUpload(e);
+    };
+    window.restoreSampleData = () => alert('U zajedničkoj bazi ova opcija je isključena.');
+
+    // ---- nalog i članovi ----
+    async function renderAccountCard() {
+      let card = document.getElementById('accountCard');
+      if (!card) { card = document.createElement('div'); card.className = 'card'; card.id = 'accountCard'; document.getElementById('view-podaci').appendChild(card); }
+      card.innerHTML = '';
+      const h = document.createElement('div'); h.className = 'card-title'; h.textContent = '👤 Nalog i članovi'; card.appendChild(h);
+      const p = document.createElement('p'); p.textContent = 'Prijavljen: ' + me; card.appendChild(p);
+      const out = document.createElement('button'); out.className = 'btn btn-sm'; out.textContent = 'Odjavi se'; out.onclick = () => window.authOut(); card.appendChild(out);
+      if (me !== ADMIN) return;
+      const t = document.createElement('p'); t.textContent = 'Ko sme da koristi aplikaciju (upiši e-adresu, pa dozvoli):'; card.appendChild(t);
+      const inp = document.createElement('input'); inp.type = 'email'; inp.placeholder = 'e-adresa ukućana'; inp.id = 'memberEmail'; card.appendChild(inp);
+      const add = document.createElement('button'); add.className = 'btn btn-sm btn-primary'; add.textContent = 'Dozvoli'; card.appendChild(add);
+      const list = document.createElement('div'); card.appendChild(list);
+      const load = async () => {
+        list.innerHTML = '';
+        const snap = await getDocs(collection(db, 'members'));
+        snap.forEach(d => {
+          const row = document.createElement('div'); row.style.cssText = 'display:flex;justify-content:space-between;gap:8px;margin-top:8px';
+          const sp = document.createElement('span'); sp.textContent = d.id; row.appendChild(sp);
+          const rm = document.createElement('button'); rm.className = 'btn btn-sm'; rm.textContent = 'Ukloni';
+          rm.onclick = async () => { if (confirm('Ukloniti pristup za ' + d.id + '?')) { await deleteDoc(doc(db, 'members', d.id)); load(); } };
+          row.appendChild(rm); list.appendChild(row);
+        });
+      };
+      add.onclick = async () => {
+        const e = inp.value.trim().toLowerCase();
+        if (!/^\S+@\S+\.\S+$/.test(e)) { alert('Upiši ispravnu e-adresu.'); return; }
+        await setDoc(doc(db, 'members', e), { email: e, addedBy: me }); inp.value = ''; load();
+      };
+      load();
+    }
+  </script>
+</body>
+</html>
