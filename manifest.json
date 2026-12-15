@@ -1,6 +1,6 @@
 {
- "name": "PG Knjiga Polja",
- "short_name": "PG Polja",
+ "name": "PG Program",
+ "short_name": "PG Program",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
