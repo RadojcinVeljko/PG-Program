@@ -1236,7 +1236,17 @@
     }
 
     // Dopunjava stare zapise: sezona i trošak materijala u trenutku unosa
+    function farmId(name) { return 'f-' + (btoa(unescape(encodeURIComponent(name))).replace(/[^a-zA-Z0-9]/g, '').slice(0, 12) || 'x'); }
+    function farmName(id) { const f = (state.farms || []).find(x => x.id === id); return f ? f.name : (id || '—'); }
+    function migrateFarms() {
+      if (!state.farms) state.farms = [];
+      const ids = new Set(state.farms.map(f => f.id));
+      const toFarm = name => { let f = state.farms.find(x => x.name === name); if (!f) { f = { id: farmId(name), name }; state.farms.push(f); } ids.add(f.id); window.__mig = true; return f.id; };
+      ['parcels', 'machines', 'stock'].forEach(c => state[c].forEach(o => { if (o.gazdinstvo && !ids.has(o.gazdinstvo)) o.gazdinstvo = toFarm(o.gazdinstvo); }));
+      state.works.forEach(w => { if (w.stockFarm && !ids.has(w.stockFarm)) w.stockFarm = toFarm(w.stockFarm); });
+    }
     function migrate() {
+      migrateFarms();
       for (const w of state.works) {
         if (!w.sezona) w.sezona = defaultSeason(w.datum, w.tip);
         if (w.stockId && w.stockCost === undefined) {
@@ -1587,7 +1597,7 @@
             <div class="parcel-top">
               <div>
                 <div class="parcel-name">${p.naziv} <span class="badge">${p.broj}</span></div>
-                <div class="parcel-meta">${p.ko} • ${p.gazdinstvo} • ${p.status}</div>
+                <div class="parcel-meta">${p.ko} • ${farmName(p.gazdinstvo)} • ${p.status}</div>
               </div>
               <span class="badge ${fin.profit >= 0 ? 'green' : 'red'}">
                 ${fin.profit >= 0 ? '+' : ''}${fmtNum(fin.profit)} RSD
@@ -1708,7 +1718,7 @@
                 <div class="parcel-meta">
                   ${m.plate ? `Tablica: <strong>${m.plate}</strong> • ` : ''}
                   ${m.chassis ? `Šasija: ${m.chassis} • ` : ''}
-                  ${m.gazdinstvo}
+                  ${farmName(m.gazdinstvo)}
                 </div>
               </div>
               <span class="badge ${st.badgeClass}">${st.label}</span>
@@ -1932,7 +1942,7 @@
         const low = s.qty <= 50;
         return `
           <tr>
-            <td><strong>${s.name}</strong><br/><span class="parcel-meta">${s.cat} • ${s.gazdinstvo}</span></td>
+            <td><strong>${s.name}</strong><br/><span class="parcel-meta">${s.cat} • ${farmName(s.gazdinstvo)}</span></td>
             <td>
               <span class="badge ${low ? 'amber' : 'green'}">${fmtNum(s.qty, 2)} ${s.unit}</span>
             </td>
@@ -2016,7 +2026,7 @@
           `"${p.naziv}"`,
           `"${p.broj}"`,
           `"${p.ko}"`,
-          `"${p.gazdinstvo}"`,
+          `"${farmName(p.gazdinstvo)}"`,
           p.kj,
           kjToHa(p.kj).toFixed(4),
           Math.round(fin.totalCost),
@@ -2169,7 +2179,8 @@
     });
     const auth = getAuth(app);
     const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
-    const COLS = ['parcels', 'works', 'stock', 'machines'];
+    const COLS = ['farms', 'parcels', 'works', 'stock', 'machines'];
+    const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const sj = v => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x)) ? Object.fromEntries(Object.keys(x).sort().map(q => [q, x[q]])) : x);
     let unsubs = [], synced = {}, ready = {}, live = false, me = null;
 
@@ -2185,6 +2196,11 @@
       else if (view === 'verify') box.innerHTML = `<h2>Potvrdi e-adresu</h2><div>Poslali smo poruku na <b>${me}</b>. Otvori je, klikni na link, pa se vrati ovde. Proveri i neželjenu poštu (Spam).</div><div class="auth-msg" id="authMsg"></div><button class="main" onclick="authVerified()">Već sam potvrdio</button><button onclick="authResend()">Pošalji poruku ponovo</button>${out}`;
       else if (view === 'denied') box.innerHTML = `<h2>Nemaš pristup</h2><div>Nalog <b>${me}</b> nije na spisku dozvoljenih. Zamoli upravnika da te doda, pa se prijavi ponovo.</div><div class="auth-msg">${extra || ''}</div>${out}`;
       else box.innerHTML = '<div>Učitavanje…</div>';
+      const em = document.getElementById('aEmail'), pw = document.getElementById('aPass');
+      if (em && pw) {
+        em.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); pw.focus(); } });
+        pw.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); window.authIn(); } });
+      }
     }
     window.authIn = async () => { const [e, p] = vals(); try { await signInWithEmailAndPassword(auth, e, p); } catch (x) { say(x); } };
     window.authNew = async () => { const [e, p] = vals(); try { const c = await createUserWithEmailAndPassword(auth, e, p); await sendEmailVerification(c.user); } catch (x) { say(x); } };
@@ -2208,7 +2224,7 @@
 
     // ---- sinhronizacija sa bazom ----
     function start() {
-      state.parcels = []; state.works = []; state.stock = []; state.machines = [];
+      state.farms = []; state.parcels = []; state.works = []; state.stock = []; state.machines = []; window.__mig = false;
       COLS.forEach(c => unsubs.push(onSnapshot(collection(db, c), snap => {
         const arr = [], m = new Map();
         snap.forEach(d => { const o = d.data(); arr.push(o); m.set(d.id, sj(o)); });
@@ -2219,6 +2235,7 @@
           document.getElementById('authGate').classList.add('hidden');
           if (!state.parcels.some(p => p.id === selectedParcelId)) selectedParcelId = state.parcels[0]?.id || null;
           renderAll();
+          if (me === ADMIN && !state.farms.length) { state.farms.push({ id: 'f-glavno', name: 'Glavno' }); saveState(); renderAll(); }
         }
       }, e => gate('denied', e.code))));
       renderAccountCard();
@@ -2236,6 +2253,47 @@
         b.commit().catch(e => alert('Nije sačuvano u bazi: ' + (e.code || e.message)));
       }
     }
+    // ---- gazdinstva: izbor, naslov, upravljanje ----
+    function fillFarmSelects() {
+      const farms = state.farms || [];
+      const opt = farms.map(f => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('');
+      const flt = document.getElementById('farmFilter'), cur = flt.value;
+      flt.innerHTML = '<option value="ALL">Sva gazdinstva</option>' + opt;
+      flt.value = [...flt.options].some(o => o.value === cur) ? cur : 'ALL';
+      ['pGazdinstvo', 'mGazdinstvo', 'sGazdinstvo'].forEach(id => {
+        const el = document.getElementById(id), c = el.value;
+        el.innerHTML = opt;
+        el.value = [...el.options].some(o => o.value === c) ? c : (flt.value !== 'ALL' ? flt.value : (farms[0]?.id || ''));
+      });
+      let t = 'PG';
+      if (flt.value !== 'ALL') t += ' ' + farmName(flt.value); else if (farms.length === 1) t += ' ' + farms[0].name;
+      document.querySelector('.topbar h1').textContent = t; document.title = t;
+    }
+    let farmSig = '';
+    function renderFarmsBox() {
+      const box = document.getElementById('farmsBox'); if (!box) return;
+      const sig = JSON.stringify(state.farms); if (sig === farmSig) return; farmSig = sig;
+      box.innerHTML = '<p>Gazdinstva (naziv se prikazuje kao „PG naziv“):</p>';
+      state.farms.forEach(f => {
+        const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:8px;margin-top:8px';
+        const inp = document.createElement('input'); inp.value = f.name; inp.style.flex = '1'; row.appendChild(inp);
+        const b = document.createElement('button'); b.className = 'btn btn-sm'; b.textContent = 'Sačuvaj';
+        b.onclick = () => { const n = inp.value.trim(); if (!n) return; f.name = n; saveState(); renderAll(); };
+        row.appendChild(b); box.appendChild(row);
+      });
+      const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:8px;margin-top:12px';
+      const inp = document.createElement('input'); inp.placeholder = 'naziv novog gazdinstva'; inp.style.flex = '1'; row.appendChild(inp);
+      const b = document.createElement('button'); b.className = 'btn btn-sm btn-primary'; b.textContent = 'Dodaj';
+      b.onclick = () => { const n = inp.value.trim(); if (!n) return; state.farms.push({ id: 'f-' + Date.now().toString(36), name: n }); saveState(); renderAll(); };
+      row.appendChild(b); box.appendChild(row);
+    }
+    document.getElementById('farmFilter').addEventListener('change', fillFarmSelects);
+    const prevRender = window.renderAll;
+    window.renderAll = function () {
+      migrate(); fillFarmSelects(); prevRender(); fillFarmSelects(); renderFarmsBox();
+      if (window.__mig && live) { window.__mig = false; saveState(); }
+    };
+
     const prevSave = window.saveState;
     window.saveState = function () { const r = prevSave.apply(this, arguments); push(); return r; };
 
@@ -2256,6 +2314,7 @@
       const p = document.createElement('p'); p.textContent = 'Prijavljen: ' + me; card.appendChild(p);
       const out = document.createElement('button'); out.className = 'btn btn-sm'; out.textContent = 'Odjavi se'; out.onclick = () => window.authOut(); card.appendChild(out);
       if (me !== ADMIN) return;
+      const fb = document.createElement('div'); fb.id = 'farmsBox'; card.appendChild(fb); farmSig = ''; renderFarmsBox();
       const t = document.createElement('p'); t.textContent = 'Ko sme da koristi aplikaciju (upiši e-adresu, pa dozvoli):'; card.appendChild(t);
       const inp = document.createElement('input'); inp.type = 'email'; inp.placeholder = 'e-adresa ukućana'; inp.id = 'memberEmail'; card.appendChild(inp);
       const add = document.createElement('button'); add.className = 'btn btn-sm btn-primary'; add.textContent = 'Dozvoli'; card.appendChild(add);
