@@ -1657,6 +1657,7 @@
               <button class="btn btn-sm btn-primary" onclick="openHistory('${p.id}')">📒 Istorija radova</button>
               ${p.status === 'Zakup' ? `<button class="btn btn-sm" onclick="openRent('${p.id}')">💶 Zakup</button>` : ''}
               <button class="btn btn-sm" onclick="openMerge('${p.id}')">🔗 Spoji</button>
+              ${p.sastav ? `<button class="btn btn-sm" onclick="openComp('${p.id}')">🧩 Sastav (${p.sastav.length})</button>` : ''}
               <a class="btn btn-sm" href="https://a3.geosrbija.rs/" target="_blank" rel="noopener">🌍 GeoSrbija</a>
               <button class="btn btn-sm btn-danger" onclick="deleteParcel('${p.id}')">Obriši</button>
             </div>
@@ -1905,6 +1906,7 @@
         id: 'w-' + Date.now(),
         parcelId: selectedParcelId,
         gazdinstvo: (state.parcels.find(p => p.id === selectedParcelId) || {}).gazdinstvo,
+        spojena: (state.parcels.find(p => p.id === selectedParcelId) || {}).sastav ? true : undefined,
         datum,
         tip,
         kultura,
@@ -2527,7 +2529,7 @@
       wl.classList.add('sheet');
       const hdr = wl.querySelector('.card-header');
       hdr.insertAdjacentHTML('beforeend', '<div style="display:flex;gap:8px"><button class="btn btn-sm btn-primary" type="button" onclick="closeSheets(); openWork()">+ Upiši rad</button><button class="btn btn-sm" type="button" onclick="closeSheets()">Zatvori</button></div>');
-      hdr.insertAdjacentHTML('afterend', '<div style="margin:6px 0 10px"><select id="histSeason"></select><div class="parcel-meta" id="histSummary" style="margin-top:6px"></div></div>');
+      hdr.insertAdjacentHTML('afterend', '<div style="margin:6px 0 10px"><select id="histSeason"></select><div class="parcel-meta" id="histSummary" style="margin-top:6px"></div><div class="parcel-meta" id="histSastav" style="margin-top:4px"></div></div>');
       document.body.appendChild(wl);
       document.getElementById('histSeason').addEventListener('change', e => { const f = document.getElementById('seasonFilter'); f.value = e.target.value; f.dispatchEvent(new Event('change')); });
     })();
@@ -2535,6 +2537,7 @@
       const hs = document.getElementById('histSeason'), sf = document.getElementById('seasonFilter');
       hs.innerHTML = sf.innerHTML; hs.value = sf.value;
       const p = state.parcels.find(x => x.id === selectedParcelId); if (!p) return;
+      document.getElementById('histSastav').innerHTML = p.sastav ? 'Sastav njive: ' + p.sastav.map(x => esc(x.broj) + ' (' + fmtNum(x.kj, 2) + ' KJ)').join(' + ') + ' <button class="btn btn-sm" type="button" onclick="openComp(selectedParcelId)">Sastav / razdvoji</button>' : '';
       const f = getParcelFinancials(p.id), n = state.works.filter(w => w.parcelId === p.id && inSeason(w)).length;
       document.getElementById('histSummary').textContent = n + ' zapisa • Trošak ' + fmtNum(f.totalCost) + ' RSD • Prinos ' + fmtNum(f.yieldKg) + ' kg • Prihod ' + fmtNum(f.income) + ' RSD • Zarada ' + fmtNum(f.profit) + ' RSD' + (f.rent > 0 ? ' (uklj. zakup ' + fmtNum(f.rent) + ' RSD)' : '');
     }
@@ -2600,12 +2603,62 @@
       if (!a || !b) return;
       const warn = a.status !== b.status ? '\n\nPažnja: status i uslovi zakupa ostaju kao kod njive „' + a.naziv + '“.' : '';
       if (!confirm('Spojiti „' + b.naziv + '“ u „' + a.naziv + '“?\n\nNjiva će imati ' + fmtNum(Number(a.kj) + Number(b.kj), 2) + ' KJ, a svi zapisi radova prelaze na nju. Ovo ne može da se razdvoji nazad.' + warn)) return;
-      a.sastav = [...(a.sastav || [{ broj: a.broj, ko: a.ko, kj: a.kj }]), ...(b.sastav || [{ broj: b.broj, ko: b.ko, kj: b.kj }])];
+      const strip = x => { const c = { ...x }; delete c.sastav; return c; };
+      a.sastav = [...(a.sastav || [{ sid: a.id, broj: a.broj, ko: a.ko, kj: a.kj, orig: strip(a) }]), ...(b.sastav || [{ sid: b.id, broj: b.broj, ko: b.ko, kj: b.kj, orig: strip(b) }])];
       a.kj = Number((Number(a.kj) + Number(b.kj)).toFixed(4));
-      state.works.forEach(w => { if (w.parcelId === b.id) w.parcelId = a.id; });
+      state.works.forEach(w => { if (w.parcelId === b.id) { w.parcelId = a.id; w.izId = w.izId || b.id; } });
       state.parcels = state.parcels.filter(x => x.id !== b.id);
       selectedParcelId = a.id; saveState(); renderAll(); closeSheets(); showToast('Njive spojene');
     };
+
+    // pregled sastava i razdvajanje
+    (function () {
+      const sh = document.createElement('div'); sh.className = 'card sheet'; sh.id = 'compSheet';
+      sh.innerHTML = '<div class="card-header"><div class="card-title" id="compTitle">🧩 Sastav njive</div><button class="btn btn-sm" type="button" onclick="closeSheets()">Zatvori</button></div>' +
+        '<div class="parcel-meta" style="margin-bottom:10px">Parcele od kojih se njiva sastoji. Prva parcela ostaje kao njiva, a ostale možeš da razdvojiš nazad u zasebne njive.</div><div id="compList"></div>';
+      document.body.appendChild(sh);
+    })();
+    let compId = null;
+    function renderComp() {
+      const a = state.parcels.find(x => x.id === compId); if (!a) return;
+      document.getElementById('compTitle').textContent = '🧩 Sastav: ' + a.naziv;
+      const box = document.getElementById('compList'); box.innerHTML = '';
+      (a.sastav || []).forEach((c, i) => {
+        const row = document.createElement('div'); row.style.cssText = 'border-top:1px solid #d5ddcc;padding:8px 0;display:flex;justify-content:space-between;gap:8px;align-items:center';
+        const t = document.createElement('div');
+        t.innerHTML = '<strong>Parc. ' + esc(c.broj) + '</strong><div class="parcel-meta">' + esc(c.ko || '') + ' • ' + fmtNum(c.kj, 2) + ' KJ (' + fmtNum(kjToHa(c.kj), 2) + ' ha)</div>';
+        row.appendChild(t);
+        if (i === 0) { const l = document.createElement('span'); l.className = 'parcel-meta'; l.textContent = 'ostaje kao njiva'; row.appendChild(l); }
+        else { const b = document.createElement('button'); b.className = 'btn btn-sm'; b.textContent = 'Razdvoji'; b.onclick = () => splitComp(i); row.appendChild(b); }
+        box.appendChild(row);
+      });
+      const tot = document.createElement('div'); tot.className = 'parcel-meta'; tot.style.marginTop = '8px'; tot.textContent = 'Ukupno: ' + fmtNum(a.kj, 2) + ' KJ (' + fmtNum(kjToHa(a.kj), 2) + ' ha)'; box.appendChild(tot);
+    }
+    window.openComp = id => { compId = id; renderComp(); openSheet('compSheet'); };
+    function splitComp(i) {
+      const a = state.parcels.find(x => x.id === compId); if (!a || !a.sastav || !a.sastav[i]) return;
+      const c = a.sastav[i], o = c.orig || {};
+      const sw = state.works.filter(w => w.parcelId === a.id && w.spojena && !w.izId);
+      const ratio = Number(c.kj) / Number(a.kj);
+      if (!confirm('Razdvojiti parcelu ' + c.broj + ' iz njive „' + a.naziv + '“?\n\nNastaje zasebna njiva od ' + fmtNum(c.kj, 2) + ' KJ.' + (c.sid ? ' Radovi koji su pre spajanja pripadali toj parceli vraćaju se na nju.' : ' Radovi ostaju na njivi „' + a.naziv + '“ (za ovo spajanje se ne zna koji su pripadali kojoj parceli).') + (sw.length ? '\n\n' + sw.length + ' zapisa upisanih dok je njiva bila spojena deli se srazmerno površini: ' + fmtNum(ratio * 100, 1) + '% ide na razdvojenu parcelu.' : ''))) return;
+      const np = { ...o, id: (c.sid && !state.parcels.some(x => x.id === c.sid)) ? c.sid : 'p-' + Date.now().toString(36), naziv: o.naziv || (a.naziv + ' (parc. ' + c.broj + ')'), broj: c.broj, ko: c.ko, kj: c.kj, gazdinstvo: a.gazdinstvo, status: o.status || a.status, lat: o.lat !== undefined ? o.lat : a.lat, lng: o.lng !== undefined ? o.lng : a.lng };
+      if (!c.orig) ['zakupIznos', 'zakupJed', 'zakupOsn', 'zakupKurs'].forEach(k => { if (a[k] !== undefined) np[k] = a[k]; });
+      delete np.sastav;
+      const scale = (w, f) => {
+        ['cost', 'yieldKg', 'income', 'stockCost', 'stockQty'].forEach(k => { if (w[k] !== undefined && w[k] !== null && !isNaN(Number(w[k]))) w[k] = Math.round(Number(w[k]) * f * 100) / 100; });
+        if (w.stockItems) w.stockItems = w.stockItems.map(it => ({ ...it, qty: Math.round(it.qty * f * 10000) / 10000, cost: Math.round(it.cost * f * 100) / 100 }));
+      };
+      const copies = sw.map(w => { const cp = JSON.parse(JSON.stringify(w)); cp.id = 'w-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); cp.parcelId = np.id; delete cp.spojena; scale(cp, ratio); return cp; });
+      sw.forEach(w => scale(w, 1 - ratio));
+      state.works.unshift(...copies);
+      if (c.sid) state.works.forEach(w => { if (w.izId === c.sid) { w.parcelId = np.id; delete w.izId; } });
+      a.kj = Number((Number(a.kj) - Number(c.kj)).toFixed(4));
+      a.sastav.splice(i, 1);
+      if (a.sastav.length < 2) { delete a.sastav; state.works.forEach(w => { if (w.parcelId === a.id) delete w.spojena; }); }
+      state.parcels.unshift(np);
+      saveState(); renderAll(); showToast('Parcela razdvojena');
+      if (a.sastav) renderComp(); else closeSheets();
+    }
     document.getElementById('farmFilter').addEventListener('change', fillFarmSelects);
     const prevRender = window.renderAll;
     window.renderAll = function () {
