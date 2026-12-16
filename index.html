@@ -608,9 +608,13 @@
     .auth-box button { min-height: 46px; border-radius: 10px; border: 1px solid #bcc8b2; background: #fff; font: inherit; font-weight: 600; cursor: pointer; }
     .auth-box button.main { background: #1f3d2b; color: #fff; border-color: #1f3d2b; }
     .auth-msg { color: #a3201a; font-size: 14px; min-height: 18px; }
+    .admin-only { display: none !important; }
+    body[data-admin="1"] .admin-only { display: inline-flex !important; }
+    [onclick="restoreSampleData()"] { display: none !important; }
+    body[data-admin="0"] [onclick="clearAllData()"] { display: none !important; }
   </style>
 </head>
-<body data-tab="parcele">
+<body data-tab="parcele" data-admin="0">
   <div id="sheetBackdrop" onclick="closeSheets()"></div>
 
   <header class="topbar">
@@ -767,15 +771,10 @@
                     <label>Kultura / Hibrid / Sorta</label>
                     <input type="text" id="wKultura" placeholder="npr. Kukuruz P9911 / Pšenica" required />
                   </div>
-                  <div class="form-group">
-                    <label>Stavka iz magacina (opciono skida lager)</label>
-                    <select id="wStockItem">
-                      <option value="">-- Bez skidanja sa lagera --</option>
-                    </select>
-                  </div>
-                  <div class="form-group">
-                    <label>Utrošena količina (sa lagera)</label>
-                    <input type="text" inputmode="decimal" id="wStockQty" placeholder="npr. 500" />
+                  <div class="form-group full">
+                    <label>Stavke iz magacina (opciono skidaju lager, možeš više njih)</label>
+                    <div id="wStockRows"></div>
+                    <button type="button" class="btn btn-sm" onclick="addStockRow()">+ Dodaj još jednu stavku</button>
                   </div>
                   <div class="form-group">
                     <label>Dodatni trošak radova/goriva (RSD)</label>
@@ -919,10 +918,11 @@
                   <option value="Đubrivo">🧪 Đubrivo</option>
                   <option value="Zaštita bilja">🧴 Zaštita bilja</option>
                   <option value="Gorivo (Evro dizel)">⛽ Gorivo (Evro dizel)</option>
+                  <option value="Razno / Ostalo">📦 Razno / Ostalo</option>
                 </select>
               </div>
               <div class="form-group">
-                <label>Naziv preparata / semena / goriva</label>
+                <label>Naziv preparata / semena / goriva / ostalog</label>
                 <input type="text" id="sName" placeholder="npr. UREA 46% / Evro dizel NIS" required />
               </div>
               <div class="form-group">
@@ -936,7 +936,13 @@
                   <option value="l">l</option>
                   <option value="vreća">vreća</option>
                   <option value="SJ (setvena jedinica)">SJ</option>
+                  <option value="kom">kom</option>
+                  <option value="paket">paket</option>
                 </select>
+              </div>
+              <div class="form-group">
+                <label>Cena po jedinici (RSD po l / kg / kom)</label>
+                <input type="text" inputmode="decimal" id="sUnitPrice" placeholder="npr. 130" />
               </div>
               <div class="form-group">
                 <label>Ukupna cena nabavke (RSD)</label>
@@ -1264,11 +1270,16 @@
       migrateFarms();
       for (const w of state.works) {
         if (!w.sezona) w.sezona = defaultSeason(w.datum, w.tip);
-        if (w.stockId && w.stockCost === undefined) {
+        if (w.stockId && !w.stockItems) {
           const it = state.stock.find(x => x.id === w.stockId);
-          if (!it) continue;
-          w.stockCost = it.qty > 0 ? it.totalPrice / it.qty * Number(w.stockQty || 0) : 0;
-          Object.assign(w, { stockName: it.name, stockUnit: it.unit, stockCat: it.cat, stockFarm: it.gazdinstvo });
+          const q = Number(w.stockQty || 0);
+          if (q > 0) {
+            const cost = w.stockCost !== undefined ? w.stockCost : (it && it.qty > 0 ? it.totalPrice / it.qty * q : 0);
+            w.stockItems = [{ id: w.stockId, name: w.stockName || (it ? it.name : '?'), unit: w.stockUnit || (it ? it.unit : ''), cat: w.stockCat || (it ? it.cat : ''), farm: w.stockFarm || (it ? it.gazdinstvo : ''), qty: q, cost }];
+            w.stockCost = cost;
+          } else w.stockItems = [];
+          delete w.stockId; delete w.stockQty; delete w.stockName; delete w.stockUnit; delete w.stockCat; delete w.stockFarm;
+          window.__mig = true;
         }
       }
     }
@@ -1400,6 +1411,17 @@
       `;
     }
 
+    function rentCost(p) {
+      if (p.status !== 'Zakup' || !(Number(p.zakupIznos) > 0)) return 0;
+      const base = p.zakupOsn === 'ha' ? kjToHa(p.kj) : 1;
+      const rate = Number(p.zakupKurs) > 0 ? Number(p.zakupKurs) : (p.zakupJed === 'EUR' ? 117.2 : 0);
+      return Number(p.zakupIznos) * base * rate;
+    }
+    function rentKgOf(p) {
+      return (p.status === 'Zakup' && p.zakupJed === 'kg' && !(Number(p.zakupKurs) > 0)) ? Number(p.zakupIznos || 0) * (p.zakupOsn === 'ha' ? kjToHa(p.kj) : 1) : 0;
+    }
+    function rentLabel(p) { return p.zakupIznos ? `${fmtNum(p.zakupIznos, 2)} ${p.zakupJed === 'EUR' ? '€' : 'kg'} ${p.zakupOsn === 'ha' ? 'po ha' : 'ukupno'}` : ''; }
+    function stockUnitOf(id) { const x = state.stock.find(t => t.id === id); return x ? String(x.unit).replace(' (setvena jedinica)', '') : ''; }
     function getParcelFinancials(parcelId) {
       const pWorks = state.works.filter(w => w.parcelId === parcelId && inSeason(w));
       let directCost = 0;
@@ -1413,9 +1435,13 @@
         yieldKg += Number(w.yieldKg || 0);
         stockCost += Number(w.stockCost || 0);
       }
-      const totalCost = directCost + stockCost;
+      const mult = season === 'ALL' ? Math.max(1, new Set(state.works.filter(w => w.parcelId === parcelId).map(w => String(w.sezona))).size) : 1;
+      const par = state.parcels.find(x => x.id === parcelId);
+      const rent = par ? rentCost(par) * mult : 0;
+      const rentKg = par ? rentKgOf(par) * mult : 0;
+      const totalCost = directCost + stockCost + rent;
       const profit = income - totalCost;
-      return { totalCost, income, profit, yieldKg };
+      return { totalCost, income, profit, yieldKg, rent, rentKg };
     }
 
     function renderKPIs() {
@@ -1614,7 +1640,8 @@
             <div class="parcel-top">
               <div>
                 <div class="parcel-name">${p.naziv} <span class="badge">${p.broj}</span></div>
-                <div class="parcel-meta">${p.ko} • ${farmName(p.gazdinstvo)} • ${p.status}</div>
+                <div class="parcel-meta">${p.ko} • ${farmName(p.gazdinstvo)} • ${p.status}${p.status === 'Zakup' && p.zakupIznos ? ' (' + rentLabel(p) + ')' : ''}</div>
+                ${p.sastav ? `<div class="parcel-meta">Parcele: ${p.sastav.map(x => escH(x.broj) + ' (' + fmtNum(x.kj, 2) + ' KJ)').join(' + ')}</div>` : ''}
               </div>
               <span class="badge ${fin.profit >= 0 ? 'green' : 'red'}">
                 ${fin.profit >= 0 ? '+' : ''}${fmtNum(fin.profit)} RSD
@@ -1626,7 +1653,9 @@
               <div><span>Prinos</span><strong>${fmtNum(fin.yieldKg)} kg</strong></div>
             </div>
             <div class="parcel-actions" onclick="event.stopPropagation()">
-              <button class="btn btn-sm btn-primary" onclick="selectParcel('${p.id}')">📒 Dnevnik</button>
+              <button class="btn btn-sm btn-primary" onclick="openHistory('${p.id}')">📒 Istorija radova</button>
+              ${p.status === 'Zakup' ? `<button class="btn btn-sm" onclick="openRent('${p.id}')">💶 Zakup</button>` : ''}
+              <button class="btn btn-sm" onclick="openMerge('${p.id}')">🔗 Spoji</button>
               <a class="btn btn-sm" href="https://a3.geosrbija.rs/" target="_blank" rel="noopener">🌍 GeoSrbija</a>
               <button class="btn btn-sm btn-danger" onclick="deleteParcel('${p.id}')">Obriši</button>
             </div>
@@ -1767,6 +1796,19 @@
       });
     }
 
+    function escH(t) { return String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+    function stockOptionsHtml(sel) {
+      return '<option value="">-- Izaberi stavku --</option>' + state.stock.map(s => `<option value="${s.id}"${s.id === sel ? ' selected' : ''}>${escH(s.name)} (stanje: ${fmtNum(s.qty, 2)} ${escH(s.unit)})</option>`).join('');
+    }
+    function addStockRow() {
+      document.getElementById('wStockRows').insertAdjacentHTML('beforeend',
+        `<div class="srow" style="display:flex;gap:8px;margin-bottom:8px"><select class="sr-item" style="flex:2" onchange="this.parentNode.querySelector('.sr-unit').textContent = stockUnitOf(this.value)">${stockOptionsHtml('')}</select><input class="sr-qty" type="text" inputmode="decimal" placeholder="količina" style="flex:1"><span class="sr-unit" style="min-width:34px;align-self:center"></span><button type="button" class="btn btn-sm" onclick="removeStockRow(this)">✕</button></div>`);
+    }
+    function removeStockRow(b) {
+      const box = document.getElementById('wStockRows');
+      b.parentNode.remove();
+      if (!box.children.length) addStockRow();
+    }
     function renderWorkSection() {
       const parcel = state.parcels.find(p => p.id === selectedParcelId);
       const formBox = document.getElementById('workFormContainer');
@@ -1784,13 +1826,9 @@
       titleEl.textContent = `📒 ${parcel.naziv} (Parc. ${parcel.broj})`;
       subEl.textContent = `${parcel.ko} • ${fmtNum(parcel.kj, 2)} KJ (${fmtNum(kjToHa(parcel.kj), 2)} ha)`;
 
-      const stockSel = document.getElementById('wStockItem');
-      const currentVal = stockSel.value;
-      stockSel.innerHTML = `<option value="">-- Bez skidanja sa lagera --</option>` +
-        state.stock.map(s => `<option value="${s.id}">${s.name} (stanje: ${fmtNum(s.qty, 2)} ${s.unit})</option>`).join('');
-      if (state.stock.some(s => s.id === currentVal)) {
-        stockSel.value = currentVal;
-      }
+      const rowsEl = document.getElementById('wStockRows');
+      if (!rowsEl.children.length) addStockRow();
+      rowsEl.querySelectorAll('.sr-item').forEach(sel => { sel.innerHTML = stockOptionsHtml(sel.value); sel.parentNode.querySelector('.sr-unit').textContent = stockUnitOf(sel.value); });
 
       if (!document.getElementById('wDatum').value) {
         document.getElementById('wDatum').value = new Date().toISOString().slice(0, 10);
@@ -1805,9 +1843,8 @@
       }
 
       tbody.innerHTML = works.map(w => {
-        const stItem = w.stockName ? { name: w.stockName, unit: w.stockUnit } : null;
         const stockParts = [];
-        if (stItem && Number(w.stockQty) > 0) stockParts.push(`Utrošak: ${fmtNum(w.stockQty, 2)} ${stItem.unit} (${stItem.name})`);
+        if ((w.stockItems || []).length) stockParts.push('Utrošak: ' + w.stockItems.map(i => `${fmtNum(i.qty, 2)} ${escH(i.unit)} ${escH(i.name)}`).join(', '));
         if (Number(w.yieldKg) > 0) stockParts.push(`Prinos: ${fmtNum(w.yieldKg)} kg` + (Number(w.cenaKg) > 0 || Number(w.premijaKg) > 0 ? ' × ' + [Number(w.cenaKg) > 0 ? `${fmtNum(w.cenaKg, 2)} RSD/kg` : '', Number(w.premijaKg) > 0 ? `premija ${fmtNum(w.premijaKg, 2)} RSD/kg` : ''].filter(Boolean).join(' + ') : ''));
         const stockText = stockParts.length ? stockParts.join(' • ') : '—';
 
@@ -1833,8 +1870,11 @@
       const datum = document.getElementById('wDatum').value;
       const tip = document.getElementById('wTip').value;
       const kultura = document.getElementById('wKultura').value.trim();
-      const stockId = document.getElementById('wStockItem').value;
-      const stockQty = parseDecimal(document.getElementById('wStockQty').value);
+      const want = {};
+      document.querySelectorAll('#wStockRows .srow').forEach(r => {
+        const id = r.querySelector('.sr-item').value, q = parseDecimal(r.querySelector('.sr-qty').value);
+        if (id && q > 0) want[id] = (want[id] || 0) + q;
+      });
       const cost = parseDecimal(document.getElementById('wCost').value);
       const yieldKg = parseDecimal(document.getElementById('wYieldKg').value);
       const income = parseDecimal(document.getElementById('wIncome').value);
@@ -1842,17 +1882,22 @@
 
       const sezona = Number(document.getElementById('wSezona').value) || defaultSeason(datum, tip);
       let used = {};
-      if (stockId && stockQty > 0) {
-        const item = state.stock.find(s => s.id === stockId);
-        if (!item || stockQty > item.qty) {
-          alert(`Nema dovoljno na lageru. Na stanju: ${item ? fmtNum(item.qty, 2) + ' ' + item.unit : 0}. Zapis nije sačuvan.`);
+      for (const [id, q] of Object.entries(want)) {
+        const item = state.stock.find(s => s.id === id);
+        if (!item || q > item.qty) {
+          alert(`Nema dovoljno na lageru za „${item ? item.name : '?'}“. Na stanju: ${item ? fmtNum(item.qty, 2) + ' ' + item.unit : 0}. Zapis nije sačuvan.`);
           return;
         }
-        const value = item.totalPrice / item.qty * stockQty;
-        used = { stockCost: value, stockName: item.name, stockUnit: item.unit, stockCat: item.cat, stockFarm: item.gazdinstvo };
-        item.qty = Number((item.qty - stockQty).toFixed(4));
+      }
+      const items = [];
+      for (const [id, q] of Object.entries(want)) {
+        const item = state.stock.find(s => s.id === id);
+        const value = item.totalPrice / item.qty * q;
+        items.push({ id, name: item.name, unit: item.unit, cat: item.cat, farm: item.gazdinstvo, qty: q, cost: value });
+        item.qty = Number((item.qty - q).toFixed(4));
         item.totalPrice = Math.max(0, Math.round(item.totalPrice - value));
       }
+      used = { stockItems: items, stockCost: items.reduce((t, i) => t + i.cost, 0) };
       const harvest = tip === 'Žetva / Berba';
 
       state.works.unshift({
@@ -1862,8 +1907,6 @@
         datum,
         tip,
         kultura,
-        stockId,
-        stockQty: stockId ? stockQty : 0,
         ...used,
         sezona,
         cost,
@@ -1881,7 +1924,8 @@
       document.getElementById('wKultura').value = '';
       document.getElementById('wPrice').value = '';
       document.getElementById('wPremium').value = '';
-      document.getElementById('wStockQty').value = '';
+      document.getElementById('wStockRows').innerHTML = '';
+      addStockRow();
       document.getElementById('wCost').value = '0';
       document.getElementById('wYieldKg').value = '';
       document.getElementById('wIncome').value = '';
@@ -1894,15 +1938,15 @@
     function deleteWork(id) {
       const w = state.works.find(x => x.id === id);
       if (!w || !confirm('Obrisati zapis? Utrošeni materijal se vraća na lager.')) return;
-      if (w.stockId && w.stockQty > 0 && w.stockName) {
-        let item = state.stock.find(s => s.id === w.stockId) ||
-          state.stock.find(s => s.name.toLowerCase() === w.stockName.toLowerCase() && s.unit === w.stockUnit);
+      for (const it of (w.stockItems || [])) {
+        let item = state.stock.find(s => s.id === it.id) ||
+          state.stock.find(s => s.name.toLowerCase() === String(it.name).toLowerCase() && s.unit === it.unit);
         if (!item) {
-          item = { id: w.stockId, cat: w.stockCat, name: w.stockName, qty: 0, unit: w.stockUnit, totalPrice: 0, gazdinstvo: w.stockFarm };
+          item = { id: it.id, cat: it.cat, name: it.name, qty: 0, unit: it.unit, totalPrice: 0, gazdinstvo: it.farm };
           state.stock.unshift(item);
         }
-        item.qty = Number((item.qty + Number(w.stockQty)).toFixed(4));
-        item.totalPrice = Math.round(item.totalPrice + Number(w.stockCost || 0));
+        item.qty = Number((item.qty + Number(it.qty)).toFixed(4));
+        item.totalPrice = Math.round(item.totalPrice + Number(it.cost || 0));
       }
       state.works = state.works.filter(w => w.id !== id);
       saveState();
@@ -1944,6 +1988,7 @@
       document.getElementById('sName').value = '';
       document.getElementById('sQty').value = '';
       document.getElementById('sPrice').value = '';
+      document.getElementById('sUnitPrice').value = '';
 
       renderAll();
       showToast('Dodato u magacin');
@@ -1971,7 +2016,7 @@
             <td>
               <span class="badge ${low ? 'amber' : 'green'}">${fmtNum(s.qty, 2)} ${s.unit}</span>
             </td>
-            <td>${fmtNum(s.totalPrice)} RSD</td>
+            <td>${fmtNum(s.totalPrice)} RSD<br/><span class="parcel-meta">${fmtNum(s.qty > 0 ? s.totalPrice / s.qty : 0, 2)} RSD/${escH(s.unit)}</span></td>
             <td><button class="btn btn-sm btn-danger" onclick="deleteStock('${s.id}')">✕</button></td>
           </tr>
         `;
@@ -1991,9 +2036,9 @@
         const perKj = p.kj > 0 ? fin.profit / p.kj : 0;
         return `
           <tr>
-            <td><strong>${p.naziv}</strong><br/><span class="parcel-meta">Parc. ${p.broj} (${p.ko})</span></td>
+            <td><strong>${p.naziv}</strong><br/><span class="parcel-meta">Parc. ${p.broj} (${p.ko})</span><br/><button class="btn btn-sm btn-danger admin-only" onclick="deleteBilans('${p.id}')">Obriši bilans</button></td>
             <td>${fmtNum(p.kj, 2)} KJ<br/><span class="parcel-meta">${fmtNum(kjToHa(p.kj), 2)} ha</span></td>
-            <td class="neg">${fmtNum(fin.totalCost)} RSD</td>
+            <td class="neg">${fmtNum(fin.totalCost)} RSD${fin.rent > 0 ? `<br/><span class="parcel-meta">uklj. zakup ${fmtNum(fin.rent)} RSD</span>` : ''}${fin.rentKg > 0 ? `<br/><span class="parcel-meta">+ zakup ${fmtNum(fin.rentKg)} kg</span>` : ''}</td>
             <td class="pos">${fmtNum(fin.income)} RSD</td>
             <td class="${fin.profit >= 0 ? 'pos' : 'neg'}"><strong>${fmtNum(fin.profit)} RSD</strong></td>
             <td class="${perKj >= 0 ? 'pos' : 'neg'}"><strong>${fmtNum(perKj)} RSD / KJ</strong></td>
@@ -2257,7 +2302,9 @@
 
     // ---- sinhronizacija sa bazom ----
     function start(myFarms) {
-      const admin = me === ADMIN; window.__isAdmin = admin;
+      const admin = me === ADMIN; window.__isAdmin = admin; document.body.dataset.admin = admin ? '1' : '0';
+      const fh = document.querySelector('#view-finansije .card-header');
+      if (fh && !document.getElementById('delBilansAll')) fh.insertAdjacentHTML('beforeend', '<button id="delBilansAll" class="btn btn-sm btn-danger admin-only" onclick="deleteBilansAll()">Obriši bilans</button>');
       state.farms = []; state.parcels = []; state.works = []; state.stock = []; state.machines = []; window.__mig = false;
       const data = {}, need = [];
       const finish = only => {
@@ -2295,6 +2342,7 @@
     }
     async function push() {
       if (!live) return;
+      for (const c of COLS) if (!Array.isArray(state[c])) state[c] = [...(synced[c] ? synced[c].values() : [])].map(j => JSON.parse(j));
       const ops = [];
       for (const c of COLS) {
         const cur = new Map(state[c].map(x => [String(x.id), x])), old = synced[c];
@@ -2425,11 +2473,144 @@
       };
       ['wYieldKg', 'wPrice', 'wPremium'].forEach(id => document.getElementById(id).addEventListener('input', calc));
     })();
+    // ---- v11: bilans, reset, istorija, zakup, spajanje ----
+    function returnStockOf(w) {
+      for (const it of (w.stockItems || [])) {
+        let item = state.stock.find(s => s.id === it.id) || state.stock.find(s => s.name.toLowerCase() === String(it.name).toLowerCase() && s.unit === it.unit);
+        if (!item) { item = { id: it.id, cat: it.cat, name: it.name, qty: 0, unit: it.unit, totalPrice: 0, gazdinstvo: it.farm }; state.stock.unshift(item); }
+        item.qty = Number((item.qty + Number(it.qty)).toFixed(4));
+        item.totalPrice = Math.round(item.totalPrice + Number(it.cost || 0));
+      }
+    }
+    const seasonText = () => season === 'ALL' ? 'SVE sezone' : 'sezonu ' + season;
+    window.deleteBilans = pid => {
+      if (!window.__isAdmin) return;
+      const p = state.parcels.find(x => x.id === pid); if (!p) return;
+      const ws = state.works.filter(w => w.parcelId === pid && inSeason(w));
+      if (!confirm('Obrisati bilans njive „' + p.naziv + '“ za ' + seasonText() + '?\n\nBriše se ' + ws.length + ' zapisa radova (troškovi, prinos, prihod). Utrošeni materijal se vraća na lager.')) return;
+      ws.forEach(returnStockOf);
+      const ids = new Set(ws.map(w => w.id));
+      state.works = state.works.filter(w => !ids.has(w.id));
+      saveState(); renderAll(); showToast('Bilans obrisan');
+    };
+    window.deleteBilansAll = () => {
+      if (!window.__isAdmin) return;
+      const pids = new Set(getFilteredParcels().map(p => p.id));
+      const ws = state.works.filter(w => pids.has(w.parcelId) && inSeason(w));
+      if (!confirm('Obrisati CEO bilans za ' + seasonText() + ' (prikazana gazdinstva)?\n\nBriše se ' + ws.length + ' zapisa radova. Utrošeni materijal se vraća na lager.')) return;
+      if (ws.length && !confirm('Poslednje upozorenje: ovo se ne može vratiti. Nastaviti?')) return;
+      ws.forEach(returnStockOf);
+      const ids = new Set(ws.map(w => w.id));
+      state.works = state.works.filter(w => !ids.has(w.id));
+      saveState(); renderAll(); showToast('Bilans obrisan');
+    };
+    window.clearAllData = () => {
+      if (!window.__isAdmin) { alert('Samo upravnik može da obriše podatke.'); return; }
+      if (!confirm('RESET: briše se SVE (gazdinstva, njive, radovi, bilans, magacin, mašine). Članovi i njihovi nalozi ostaju. Nastaviti?')) return;
+      if (!confirm('Poslednje upozorenje: ovo se ne može vratiti. Preporuka je da prvo sačuvaš JSON kopiju. Obrisati sve?')) return;
+      state.farms = []; state.parcels = []; state.works = []; state.stock = []; state.machines = [];
+      selectedParcelId = null; askedFarm = false;
+      saveState(); renderAll(); showToast('Podaci obrisani, članovi ostaju');
+    };
+    // cena po jedinici <-> ukupna cena
+    (() => {
+      const g = id => document.getElementById(id);
+      const fromUnit = () => { const q = parseDecimal(g('sQty').value), u = parseDecimal(g('sUnitPrice').value); if (q > 0 && u > 0) g('sPrice').value = String(Math.round(q * u)); };
+      g('sUnitPrice').addEventListener('input', fromUnit);
+      g('sQty').addEventListener('input', () => { if (g('sUnitPrice').value.trim()) fromUnit(); });
+      g('sPrice').addEventListener('input', () => { const q = parseDecimal(g('sQty').value), t = parseDecimal(g('sPrice').value); if (q > 0 && t > 0) g('sUnitPrice').value = String(Math.round(t / q * 100) / 100).replace('.', ','); });
+    })();
+    // istorija radova po njivi
+    (function () {
+      const wl = document.getElementById('workLogCard');
+      wl.classList.add('sheet');
+      const hdr = wl.querySelector('.card-header');
+      hdr.insertAdjacentHTML('beforeend', '<div style="display:flex;gap:8px"><button class="btn btn-sm btn-primary" type="button" onclick="closeSheets(); openWork()">+ Upiši rad</button><button class="btn btn-sm" type="button" onclick="closeSheets()">Zatvori</button></div>');
+      hdr.insertAdjacentHTML('afterend', '<div style="margin:6px 0 10px"><select id="histSeason"></select><div class="parcel-meta" id="histSummary" style="margin-top:6px"></div></div>');
+      document.body.appendChild(wl);
+      document.getElementById('histSeason').addEventListener('change', e => { const f = document.getElementById('seasonFilter'); f.value = e.target.value; f.dispatchEvent(new Event('change')); });
+    })();
+    function renderHistory() {
+      const hs = document.getElementById('histSeason'), sf = document.getElementById('seasonFilter');
+      hs.innerHTML = sf.innerHTML; hs.value = sf.value;
+      const p = state.parcels.find(x => x.id === selectedParcelId); if (!p) return;
+      const f = getParcelFinancials(p.id), n = state.works.filter(w => w.parcelId === p.id && inSeason(w)).length;
+      document.getElementById('histSummary').textContent = n + ' zapisa • Trošak ' + fmtNum(f.totalCost) + ' RSD • Prinos ' + fmtNum(f.yieldKg) + ' kg • Prihod ' + fmtNum(f.income) + ' RSD • Zarada ' + fmtNum(f.profit) + ' RSD' + (f.rent > 0 ? ' (uklj. zakup ' + fmtNum(f.rent) + ' RSD)' : '');
+    }
+    window.openHistory = id => { selectParcel(id); renderHistory(); openSheet('workLogCard'); };
+    // zakup
+    (function () {
+      const sh = document.createElement('div'); sh.className = 'card sheet'; sh.id = 'rentSheet';
+      sh.innerHTML = '<div class="card-header"><div class="card-title" id="rentTitle">💶 Zakup</div><button class="btn btn-sm" type="button" onclick="closeSheets()">Zatvori</button></div>' +
+        '<div class="parcel-meta" style="margin-bottom:10px">Godišnja cena zakupa. U bilansu se računa kao trošak njive za svaku sezonu.</div>' +
+        '<form onsubmit="saveRent(event)">' +
+        '<div class="form-group"><label>Iznos</label><input id="rIznos" type="text" inputmode="decimal" placeholder="npr. 300" required></div>' +
+        '<div class="form-group"><label>Jedinica</label><select id="rJed"><option value="EUR">€ (evro)</option><option value="kg">kg (u naturi)</option></select></div>' +
+        '<div class="form-group"><label>Osnova</label><select id="rOsn"><option value="ha">po hektaru</option><option value="ukupno">ukupno za celu njivu</option></select></div>' +
+        '<div class="form-group"><label id="rKursLbl"></label><input id="rKurs" type="text" inputmode="decimal"></div>' +
+        '<button class="btn btn-primary" type="submit">Sačuvaj</button></form>';
+      document.body.appendChild(sh);
+      const upd = () => { document.getElementById('rKursLbl').textContent = document.getElementById('rJed').value === 'EUR' ? 'Kurs (RSD za 1 €), prazno = 117,2 (približno)' : 'Vrednost 1 kg (RSD), prazno = samo evidencija u kg'; };
+      document.getElementById('rJed').addEventListener('change', upd); upd();
+    })();
+    let rentId = null;
+    window.openRent = id => {
+      rentId = id; const p = state.parcels.find(x => x.id === id); if (!p) return;
+      document.getElementById('rentTitle').textContent = '💶 Zakup: ' + p.naziv;
+      document.getElementById('rIznos').value = p.zakupIznos ? String(p.zakupIznos).replace('.', ',') : '';
+      document.getElementById('rJed').value = p.zakupJed || 'EUR'; document.getElementById('rOsn').value = p.zakupOsn || 'ha';
+      document.getElementById('rKurs').value = p.zakupKurs ? String(p.zakupKurs).replace('.', ',') : '';
+      document.getElementById('rJed').dispatchEvent(new Event('change')); openSheet('rentSheet');
+    };
+    window.saveRent = e => {
+      e.preventDefault();
+      const p = state.parcels.find(x => x.id === rentId); if (!p) return;
+      const v = parseDecimal(document.getElementById('rIznos').value);
+      if (!(v > 0)) { alert('Upiši iznos zakupa.'); return; }
+      p.zakupIznos = v; p.zakupJed = document.getElementById('rJed').value; p.zakupOsn = document.getElementById('rOsn').value; p.zakupKurs = parseDecimal(document.getElementById('rKurs').value);
+      saveState(); renderAll(); closeSheets(); showToast('Zakup sačuvan');
+    };
+    const prevAddParcel = window.addParcel;
+    window.addParcel = function (e) {
+      const before = state.parcels.length; const r = prevAddParcel.call(this, e);
+      if (state.parcels.length > before && state.parcels[0].status === 'Zakup') { const id = state.parcels[0].id; setTimeout(() => window.openRent(id), 80); }
+      return r;
+    };
+    // spajanje parcela u jednu njivu
+    (function () {
+      const sh = document.createElement('div'); sh.className = 'card sheet'; sh.id = 'mergeSheet';
+      sh.innerHTML = '<div class="card-header"><div class="card-title" id="mergeTitle">🔗 Spoji njive</div><button class="btn btn-sm" type="button" onclick="closeSheets()">Zatvori</button></div>' +
+        '<div class="parcel-meta" style="margin-bottom:10px">Izabrana njiva upija drugu: površine se sabiraju, a svi zapisi radova prelaze na nju. Parcele ostaju zapisane kao sastav njive.</div>' +
+        '<form onsubmit="doMerge(event)"><div class="form-group"><label>Spoji sa njivom</label><select id="mgOther"></select></div><button class="btn btn-primary" type="submit">Spoji</button></form>';
+      document.body.appendChild(sh);
+    })();
+    let mergeId = null;
+    window.openMerge = id => {
+      mergeId = id; const a = state.parcels.find(x => x.id === id); if (!a) return;
+      const others = state.parcels.filter(x => x.id !== id && x.gazdinstvo === a.gazdinstvo);
+      if (!others.length) { alert('Nema druge njive u istom gazdinstvu za spajanje.'); return; }
+      document.getElementById('mergeTitle').textContent = '🔗 Spoji u: ' + a.naziv;
+      document.getElementById('mgOther').innerHTML = others.map(x => '<option value="' + x.id + '">' + esc(x.naziv) + ' (parc. ' + esc(x.broj) + ', ' + fmtNum(x.kj, 2) + ' KJ)</option>').join('');
+      openSheet('mergeSheet');
+    };
+    window.doMerge = e => {
+      e.preventDefault();
+      const a = state.parcels.find(x => x.id === mergeId), b = state.parcels.find(x => x.id === document.getElementById('mgOther').value);
+      if (!a || !b) return;
+      const warn = a.status !== b.status ? '\n\nPažnja: status i uslovi zakupa ostaju kao kod njive „' + a.naziv + '“.' : '';
+      if (!confirm('Spojiti „' + b.naziv + '“ u „' + a.naziv + '“?\n\nNjiva će imati ' + fmtNum(Number(a.kj) + Number(b.kj), 2) + ' KJ, a svi zapisi radova prelaze na nju. Ovo ne može da se razdvoji nazad.' + warn)) return;
+      a.sastav = [...(a.sastav || [{ broj: a.broj, ko: a.ko, kj: a.kj }]), ...(b.sastav || [{ broj: b.broj, ko: b.ko, kj: b.kj }])];
+      a.kj = Number((Number(a.kj) + Number(b.kj)).toFixed(4));
+      state.works.forEach(w => { if (w.parcelId === b.id) w.parcelId = a.id; });
+      state.parcels = state.parcels.filter(x => x.id !== b.id);
+      selectedParcelId = a.id; saveState(); renderAll(); closeSheets(); showToast('Njive spojene');
+    };
     document.getElementById('farmFilter').addEventListener('change', fillFarmSelects);
     const prevRender = window.renderAll;
     window.renderAll = function () {
       migrate(); fillFarmSelects(); prevRender(); fillFarmSelects(); renderFarmsBox();
       if (document.getElementById('serviceSheet').classList.contains('open')) renderService();
+      if (document.getElementById('workLogCard').classList.contains('open')) renderHistory();
       if (window.__mig && live) { window.__mig = false; saveState(); }
     };
 
