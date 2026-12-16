@@ -695,8 +695,11 @@
                   <input type="text" id="pNaziv" placeholder="npr. Kod kanala / Pesak" required />
                 </div>
                 <div class="form-group">
-                  <label>Površina u jutrima (KJ)</label>
-                  <input type="text" inputmode="decimal" id="pKj" placeholder="npr. 5.5 ili 5,5" oninput="updateKjPreview()" required />
+                  <label>Površina</label>
+                  <div style="display:flex;gap:8px">
+                    <input type="text" inputmode="decimal" id="pKj" placeholder="npr. 5,5" oninput="updateKjPreview()" style="flex:1" required />
+                    <select id="pUnit" onchange="updateKjPreview()" style="width:120px"><option value="kj">KJ (jutro)</option><option value="ha">ha</option><option value="ari">ari</option><option value="m2">m²</option></select>
+                  </div>
                 </div>
                 <div class="form-group full">
                   <div class="calc-preview" id="kjPreview">Preračun: 0,0000 ha (0,00 ari) • 1 KJ = 0,5755 ha</div>
@@ -1297,6 +1300,10 @@
 
     function inSeason(w) { return season === 'ALL' || String(w.sezona) === String(season); }
 
+    function areaToKj(v, unit) {
+      const ha = unit === 'ha' ? v : unit === 'ari' ? v / 100 : unit === 'm2' ? v / 10000 : null;
+      return ha === null ? v : Math.round(ha / KJ_TO_HA * 10000) / 10000;
+    }
     function kjToHa(kj) {
       return Number(kj || 0) * KJ_TO_HA;
     }
@@ -1562,7 +1569,7 @@
       const ko = document.getElementById('pKo').value.trim();
       const broj = document.getElementById('pBroj').value.trim();
       const naziv = document.getElementById('pNaziv').value.trim();
-      const kj = parseDecimal(document.getElementById('pKj').value);
+      const kj = areaToKj(parseDecimal(document.getElementById('pKj').value), document.getElementById('pUnit').value);
       const gazdinstvo = document.getElementById('pGazdinstvo').value;
       const status = document.getElementById('pStatus').value;
 
@@ -1656,6 +1663,7 @@
             <div class="parcel-actions" onclick="event.stopPropagation()">
               <button class="btn btn-sm btn-primary" onclick="openHistory('${p.id}')">📒 Istorija radova</button>
               ${p.status === 'Zakup' ? `<button class="btn btn-sm" onclick="openRent('${p.id}')">💶 Zakup</button>` : ''}
+              <button class="btn btn-sm" onclick="openEdit('${p.id}')">✏️ Izmeni</button>
               <button class="btn btn-sm" onclick="openMerge('${p.id}')">🔗 Spoji</button>
               ${p.sastav ? `<button class="btn btn-sm" onclick="openComp('${p.id}')">🧩 Sastav (${p.sastav.length})</button>` : ''}
               <a class="btn btn-sm" href="https://a3.geosrbija.rs/" target="_blank" rel="noopener">🌍 GeoSrbija</a>
@@ -2611,6 +2619,53 @@
       selectedParcelId = a.id; saveState(); renderAll(); closeSheets(); showToast('Njive spojene');
     };
 
+    // pregled površine u više jedinica pri unosu
+    window.updateKjPreview = () => {
+      const v = parseDecimal(document.getElementById('pKj').value), kj = areaToKj(v, document.getElementById('pUnit').value), ha = kjToHa(kj);
+      document.getElementById('kjPreview').textContent = kj > 0 ? ('= ' + fmtNum(kj, 4) + ' KJ • ' + fmtNum(ha, 4) + ' ha • ' + fmtNum(ha * 100, 2) + ' ari • ' + fmtNum(ha * 10000, 0) + ' m²') : ('1 KJ = ' + KJ_TO_HA.toString().replace('.', ',') + ' ha');
+    };
+    // izmena njive
+    (function () {
+      const sh = document.createElement('div'); sh.className = 'card sheet'; sh.id = 'editSheet';
+      sh.innerHTML = '<div class="card-header"><div class="card-title" id="editTitle">✏️ Izmena njive</div><button class="btn btn-sm" type="button" onclick="closeSheets()">Zatvori</button></div>' +
+        '<form onsubmit="saveEdit(event)">' +
+        '<div class="form-group"><label>Naziv njive (potez)</label><input id="eNaziv" required></div>' +
+        '<div class="form-group"><label>Broj parcele</label><input id="eBroj" required></div>' +
+        '<div class="form-group"><label>Katastarska opština</label><input id="eKo"></div>' +
+        '<div class="form-group"><label>Površina</label><div style="display:flex;gap:8px"><input id="eKj" type="text" inputmode="decimal" style="flex:1"><select id="eUnit" style="width:120px"><option value="kj">KJ (jutro)</option><option value="ha">ha</option><option value="ari">ari</option><option value="m2">m²</option></select></div><div class="parcel-meta" id="eKjNote"></div></div>' +
+        '<div class="form-group"><label>Vlasništvo</label><select id="eStatus"></select></div>' +
+        '<button class="btn btn-primary" type="submit">Sačuvaj izmene</button></form>';
+      document.body.appendChild(sh);
+      document.getElementById('eStatus').innerHTML = document.getElementById('pStatus').innerHTML;
+    })();
+    let editId = null;
+    window.openEdit = id => {
+      editId = id; const p = state.parcels.find(x => x.id === id); if (!p) return;
+      document.getElementById('editTitle').textContent = '✏️ Izmena: ' + p.naziv;
+      document.getElementById('eNaziv').value = p.naziv; document.getElementById('eBroj').value = p.broj; document.getElementById('eKo').value = p.ko || '';
+      document.getElementById('eKj').value = String(p.kj).replace('.', ','); document.getElementById('eUnit').value = 'kj';
+      document.getElementById('eKj').disabled = document.getElementById('eUnit').disabled = !!p.sastav;
+      document.getElementById('eKjNote').textContent = p.sastav ? 'Spojena njiva: površina je zbir parcela iz sastava. Za promenu površine razdvoji parcele ili izmeni zasebnu parcelu.' : '';
+      document.getElementById('eStatus').value = p.status;
+      openSheet('editSheet');
+    };
+    window.saveEdit = e => {
+      e.preventDefault();
+      const p = state.parcels.find(x => x.id === editId); if (!p) return;
+      const naziv = document.getElementById('eNaziv').value.trim(), broj = document.getElementById('eBroj').value.trim();
+      if (!naziv || !broj) { alert('Upiši naziv i broj parcele.'); return; }
+      if (!p.sastav) {
+        const kj = areaToKj(parseDecimal(document.getElementById('eKj').value), document.getElementById('eUnit').value);
+        if (!(kj > 0)) { alert('Upiši površinu veću od 0.'); return; }
+        p.kj = kj;
+      }
+      const status = document.getElementById('eStatus').value, wasRent = p.status === 'Zakup';
+      p.naziv = naziv; p.broj = broj; p.ko = document.getElementById('eKo').value.trim(); p.status = status;
+      if (p.sastav) { p.sastav[0].broj = broj; p.sastav[0].ko = p.ko; }
+      if (status !== 'Zakup') ['zakupIznos', 'zakupJed', 'zakupOsn', 'zakupKurs'].forEach(k => { delete p[k]; });
+      saveState(); renderAll(); closeSheets(); showToast('Izmene sačuvane');
+      if (status === 'Zakup' && !wasRent) setTimeout(() => window.openRent(p.id), 80);
+    };
     // pregled sastava i razdvajanje
     (function () {
       const sh = document.createElement('div'); sh.className = 'card sheet'; sh.id = 'compSheet';
