@@ -1411,16 +1411,17 @@
       `;
     }
 
+    function rentBase(p) { return p.zakupOsn === 'ha' ? kjToHa(p.kj) : (p.zakupOsn === 'kj' ? Number(p.kj) : 1); }
     function rentCost(p) {
       if (p.status !== 'Zakup' || !(Number(p.zakupIznos) > 0)) return 0;
-      const base = p.zakupOsn === 'ha' ? kjToHa(p.kj) : 1;
+      const base = rentBase(p);
       const rate = Number(p.zakupKurs) > 0 ? Number(p.zakupKurs) : (p.zakupJed === 'EUR' ? 117.2 : 0);
       return Number(p.zakupIznos) * base * rate;
     }
     function rentKgOf(p) {
-      return (p.status === 'Zakup' && p.zakupJed === 'kg' && !(Number(p.zakupKurs) > 0)) ? Number(p.zakupIznos || 0) * (p.zakupOsn === 'ha' ? kjToHa(p.kj) : 1) : 0;
+      return (p.status === 'Zakup' && p.zakupJed === 'kg' && !(Number(p.zakupKurs) > 0)) ? Number(p.zakupIznos || 0) * rentBase(p) : 0;
     }
-    function rentLabel(p) { return p.zakupIznos ? `${fmtNum(p.zakupIznos, 2)} ${p.zakupJed === 'EUR' ? '€' : 'kg'} ${p.zakupOsn === 'ha' ? 'po ha' : 'ukupno'}` : ''; }
+    function rentLabel(p) { return p.zakupIznos ? `${fmtNum(p.zakupIznos, 2)} ${p.zakupJed === 'EUR' ? '€' : 'kg'} ${p.zakupOsn === 'ha' ? 'po ha' : (p.zakupOsn === 'kj' ? 'po jutru' : 'ukupno')}` : ''; }
     function stockUnitOf(id) { const x = state.stock.find(t => t.id === id); return x ? String(x.unit).replace(' (setvena jedinica)', '') : ''; }
     function getParcelFinancials(parcelId) {
       const pWorks = state.works.filter(w => w.parcelId === parcelId && inSeason(w));
@@ -2546,7 +2547,7 @@
         '<form onsubmit="saveRent(event)">' +
         '<div class="form-group"><label>Iznos</label><input id="rIznos" type="text" inputmode="decimal" placeholder="npr. 300" required></div>' +
         '<div class="form-group"><label>Jedinica</label><select id="rJed"><option value="EUR">€ (evro)</option><option value="kg">kg (u naturi)</option></select></div>' +
-        '<div class="form-group"><label>Osnova</label><select id="rOsn"><option value="ha">po hektaru</option><option value="ukupno">ukupno za celu njivu</option></select></div>' +
+        '<div class="form-group"><label>Osnova</label><select id="rOsn"><option value="ha">po hektaru</option><option value="kj">po jutru</option><option value="ukupno">ukupno za celu njivu</option></select></div>' +
         '<div class="form-group"><label id="rKursLbl"></label><input id="rKurs" type="text" inputmode="decimal"></div>' +
         '<button class="btn btn-primary" type="submit">Sačuvaj</button></form>';
       document.body.appendChild(sh);
